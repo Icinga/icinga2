@@ -195,6 +195,8 @@ bool ObjectQueryHandler::HandleRequest(
 	std::unordered_map<Type*, std::pair<bool, std::unique_ptr<Expression>>> typePermissions;
 	std::unordered_map<Object*, bool> objectAccessAllowed;
 
+	FilterExprPermissionChecker::Ptr permChecker = new FilterExprPermissionChecker(user);
+
 	for (ConfigObject::Ptr obj : objs) {
 		DictionaryData result1{
 			{ "name", obj->GetName() },
@@ -211,10 +213,20 @@ bool ObjectQueryHandler::HandleRequest(
 					metaAttrs.emplace_back("used_by", used_by);
 
 					for (auto& configObj : DependencyGraph::GetChildren(obj)) {
-						used_by->Add(new Dictionary({
-							{ "type", configObj->GetReflectionType()->GetName() },
-							{ "name", configObj->GetName() }
-						}));
+						bool allowed;
+
+						try {
+							allowed = permChecker->CanAccessConfigObject(configObj);
+						} catch (const ScriptError&) {
+							allowed = false;
+						}
+
+						if (allowed) {
+							used_by->Add(new Dictionary({
+								{ "type", configObj->GetReflectionType()->GetName() },
+								{ "name", configObj->GetName() }
+							}));
+						}
 					}
 				} else if (meta == "location") {
 					metaAttrs.emplace_back("location", obj->GetSourceLocation());
