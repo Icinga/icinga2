@@ -648,7 +648,7 @@ Each response entry in the results array contains the following attributes:
   type       | String     | Object type.
   attrs      | Dictionary | Object attributes (can be filtered using the URL parameter `attrs`).
   joins      | Dictionary | [Joined object types](12-icinga2-api.md#icinga2-api-config-objects-query-joins) as key, attributes as nested dictionary. Disabled by default.
-  meta       | Dictionary | Contains `used_by` object references. Disabled by default, enable it using `?meta=used_by` as URL parameter.
+  meta       | Dictionary | Contains `used_by` object references. Disabled by default, enable it using `?meta=used_by` as URL parameter. Objects the `ApiUser` does not have sufficient permissions to query will be hidden from the response, making it incomplete.
 
 #### Object Query Joins <a id="icinga2-api-config-objects-query-joins"></a>
 
