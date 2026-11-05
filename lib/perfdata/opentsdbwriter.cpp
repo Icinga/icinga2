@@ -8,6 +8,7 @@
 #include "base/logger.hpp"
 #include "base/objectlock.hpp"
 #include "base/perfdatavalue.hpp"
+#include "base/sanitizer.hpp"
 #include "base/statsfunction.hpp"
 #include "base/stream.hpp"
 #include "icinga/checkcommand.hpp"
@@ -16,7 +17,7 @@
 #include "icinga/service.hpp"
 #include "perfdata/opentsdbwriter-ti.cpp"
 #include <boost/algorithm/string.hpp>
-#include <boost/algorithm/string/replace.hpp>
+#include <boost/range/algorithm/replace_if.hpp>
 
 using namespace icinga;
 
@@ -198,8 +199,7 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 					continue;
 				}
 
-				String tagname = Convert::ToString(pair.first);
-				tags[tagname] = EscapeTag(value);
+				tags[Convert::ToString(pair.first)] = value;
 			}
 		}
 		
@@ -221,8 +221,7 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 		}
 	}
 
-	String escaped_hostName = EscapeTag(host->GetName());
-	tags["host"] = escaped_hostName;
+	tags["host"] = host->GetName();
 
 	std::vector<std::pair<String, double>> metadata;
 
@@ -231,9 +230,10 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 		if (!config_tmpl_metric.IsEmpty()) {
 			metric = config_tmpl_metric;
 		} else {
-			String serviceName = service->GetShortName();
-			String escaped_serviceName = EscapeMetric(serviceName);
-			metric = "icinga.service." + escaped_serviceName;
+			/* Since the service name will become part of the metrics name and periods are commonly
+			 * interpreted as path separators by OpenTsdb, we want to replace them here.
+			 */
+			metric = "icinga.service." + StripPeriod(service->GetShortName());
 		}
 
 		metadata.emplace_back("state", service->GetState());
@@ -269,9 +269,7 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 
 			if (service) {
 				tags["type"] = "service";
-				String serviceName = service->GetShortName();
-				String escaped_serviceName = EscapeTag(serviceName);
-				tags["service"] = escaped_serviceName;
+				tags["service"] = service->GetShortName();
 			} else {
 				tags["type"] = "host";
 			}
@@ -327,16 +325,17 @@ void OpenTsdbWriter::AddPerfdata(const Checkable::Ptr& checkable, const String& 
 		String metric_name;
 		std::map<String, String> tags_new = tags;
 
-		// Do not break original functionality where perfdata labels form
-		// part of the metric name
+		/* The legacy path puts the perfdata labels in the metric name, which means periods in
+		 * the label will need to be replaced additionally so they are not interpreted as path
+		 * separators.
+		 * The generic metrics path doesn't have that problem because the lables are transformed
+		 * into tag keys instead, which can contain periods without problems.
+		 */
 		if (!GetEnableGenericMetrics()) {
-			String escaped_key = EscapeMetric(pdv->GetLabel());
-			boost::algorithm::replace_all(escaped_key, "::", ".");
-			metric_name = metric + "." + escaped_key;
+			metric_name = metric + "." + StripPeriod(pdv->GetLabel());
 		} else {
-			String escaped_key = EscapeTag(pdv->GetLabel());
 			metric_name = metric;
-			tags_new["label"] = escaped_key;
+			tags_new["label"] = pdv->GetLabel();
 		}
 
 		AddMetric(checkable, metric_name, tags_new, pdv->GetValue(), ts);
@@ -366,19 +365,16 @@ void OpenTsdbWriter::AddMetric(const Checkable::Ptr& checkable, const String& me
 {
 	ASSERT(m_WorkQueue.IsWorkerThread());
 
-	String tags_string = "";
-
-	for (auto& tag : tags) {
-		tags_string += " " + tag.first + "=" + tag.second;
-	}
-
 	std::ostringstream msgbuf;
 	/*
 	 * must be (http://opentsdb.net/docs/build/html/user_guide/query/timeseries.html)
 	 * put <metric> <timestamp> <value> <tagk1=tagv1[ tagk2=tagv2 ...tagkN=tagvN]>
 	 * "tags" must include at least one tag, we use "host=HOSTNAME"
 	 */
-	msgbuf << "put " << metric << " " << static_cast<long>(ts) << " " << Convert::ToString(value) << tags_string;
+	msgbuf << "put " << SanitizeMetric(metric) << " " << static_cast<long>(ts) << " " << Convert::ToString(value);
+	for (auto& tag : tags) {
+		msgbuf << " " << SanitizeMetric(tag.first) << "=" << SanitizeMetric(tag.second);
+	}
 
 	Log(LogDebug, "OpenTsdbWriter")
 		<< "Checkable '" << checkable->GetName() << "' adds to metric list: '" << msgbuf.str() << "'.";
@@ -404,40 +400,49 @@ void OpenTsdbWriter::SendMsgBuffer()
 }
 
 /**
- * Escape tags for OpenTSDB
- * http://opentsdb.net/docs/build/html/user_guide/query/timeseries.html#precisions-on-metrics-and-tags
+ * Strip periods from the given string.
  *
- * @param str Tag name
- * @return Escaped tag
+ * @param str String to strip periods from
+ * @return The string with periods replaced with underscores ('_')
  */
-String OpenTsdbWriter::EscapeTag(const String& str)
+String OpenTsdbWriter::StripPeriod(String str)
 {
-	String result = str;
+	boost::replace_all(str, ".", "_");
 
-	boost::replace_all(result, " ", "_");
-	boost::replace_all(result, "\\", "_");
-	boost::replace_all(result, ":", "_");
-
-	return result;
+	return str;
 }
 
 /**
- * Escape metric name for OpenTSDB
+ * Sanitize metrics for OpenTSDB
+ *
+ * This removes backslashes, spaces and equal signs ('=') because they have syntactic meaning for
+ * the OpenTSDB output format. This doesn't remove periods ('.') because they will have already
+ * been sanitized at a lower level.
+ *
+ * Colons are also removed for compatibility with the existing metric format. Originally they were
+ * removed because they were supposed to already have been translated to path separating periods,
+ * but due to a bug that replacement happened after them being sanitized here. Since that bug only
+ * affects the legacy path without `enable_generic_metrics`, the behavior is kept intact for
+ * compatibility with existing perfdata.
+ *
+ * Finally, control characters are removed because they might be used to insert and replace metrics
+ * via the Host/Service template macros or as part of a check-result processed via the API.
+ * Technically this would mostly be caused by newlines ('\n'), but there is no reason to not remove
+ * all other control characters too as a precaution.
+ *
+ * See here for more information on the metrics and tags format:
  * http://opentsdb.net/docs/build/html/user_guide/query/timeseries.html#precisions-on-metrics-and-tags
  *
- * @param str Metric name
- * @return Escaped metric
+ * @param str Metric string
+ * @return The escaped metric string.
  */
-String OpenTsdbWriter::EscapeMetric(const String& str)
+String OpenTsdbWriter::SanitizeMetric(String str)
 {
-	String result = str;
+	boost::replace_if(
+		str, [](char c) { return c == '\\' || c == ' ' || c == '=' || c == ':' || Sanitizer::IsAsciiControl(c); }, '_'
+	);
 
-	boost::replace_all(result, " ", "_");
-	boost::replace_all(result, ".", "_");
-	boost::replace_all(result, "\\", "_");
-	boost::replace_all(result, ":", "_");
-
-	return result;
+	return str;
 }
 
 /**
