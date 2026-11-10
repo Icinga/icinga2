@@ -1,24 +1,24 @@
 /* Icinga 2 | (c) 2012 Icinga GmbH | GPLv2+ */
 
 #include "perfdata/opentsdbwriter.hpp"
-#include "perfdata/opentsdbwriter-ti.cpp"
-#include "icinga/service.hpp"
-#include "icinga/checkcommand.hpp"
-#include "icinga/macroprocessor.hpp"
-#include "icinga/icingaapplication.hpp"
-#include "icinga/compatutility.hpp"
-#include "base/tcpsocket.hpp"
-#include "base/configtype.hpp"
-#include "base/objectlock.hpp"
-#include "base/logger.hpp"
-#include "base/convert.hpp"
-#include "base/utility.hpp"
-#include "base/perfdatavalue.hpp"
 #include "base/application.hpp"
-#include "base/stream.hpp"
-#include "base/networkstream.hpp"
+#include "base/configtype.hpp"
+#include "base/convert.hpp"
 #include "base/exception.hpp"
+#include "base/logger.hpp"
+#include "base/networkstream.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
 #include "base/statsfunction.hpp"
+#include "base/stream.hpp"
+#include "base/tcpsocket.hpp"
+#include "base/utility.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/compatutility.hpp"
+#include "icinga/icingaapplication.hpp"
+#include "icinga/macroprocessor.hpp"
+#include "icinga/service.hpp"
+#include "perfdata/opentsdbwriter-ti.cpp"
 #include <boost/algorithm/string.hpp>
 #include <boost/algorithm/string/replace.hpp>
 
@@ -220,10 +220,9 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 
 					continue;
 				}
-				
+
 				String tagname = Convert::ToString(pair.first);
 				tags[tagname] = EscapeTag(value);
-				
 			}
 		}
 		
@@ -240,9 +239,7 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 				
 			}
 			else {
-			
 				config_tmpl_metric = Convert::ToString(value);
-			
 			}
 		}
 	}
