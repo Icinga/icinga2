@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "perfdata/opentsdbwriter.hpp"
-#include "perfdata/opentsdbwriter-ti.cpp"
-#include "icinga/service.hpp"
-#include "icinga/checkcommand.hpp"
-#include "icinga/macroprocessor.hpp"
-#include "icinga/icingaapplication.hpp"
 #include "base/configtype.hpp"
-#include "base/objectlock.hpp"
-#include "base/logger.hpp"
 #include "base/convert.hpp"
-#include "base/perfdatavalue.hpp"
-#include "base/stream.hpp"
 #include "base/exception.hpp"
+#include "base/logger.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
 #include "base/statsfunction.hpp"
+#include "base/stream.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/icingaapplication.hpp"
+#include "icinga/macroprocessor.hpp"
+#include "icinga/service.hpp"
+#include "perfdata/opentsdbwriter-ti.cpp"
 #include <boost/algorithm/string.hpp>
 #include <boost/algorithm/string/replace.hpp>
 
@@ -197,10 +197,9 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 
 					continue;
 				}
-				
+
 				String tagname = Convert::ToString(pair.first);
 				tags[tagname] = EscapeTag(value);
-				
 			}
 		}
 		
@@ -217,9 +216,7 @@ void OpenTsdbWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 				
 			}
 			else {
-			
 				config_tmpl_metric = Convert::ToString(value);
-			
 			}
 		}
 	}
