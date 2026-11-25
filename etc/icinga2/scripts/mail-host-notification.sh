@@ -103,8 +103,12 @@ for P in LONGDATETIME HOSTNAME HOSTDISPLAYNAME HOSTOUTPUT HOSTSTATE USEREMAIL NO
 	fi
 done
 
+## Validate email addresses to a set of safe characters. If it contains anything except letters, digits or the
+## characters "-_.+@" (quotes are not part of the allowed characters), it is rejected. Note that addresses beginning
+## with "|", "/", and "." have special meaning in GNU mailutils and refer to commands or files, multiple other common
+## implementations treat addresses starting with "+" as folders by default or depending on the configuration.
 case "$USEREMAIL" in
-	-*) Error "Invalid parameter 'USEREMAIL': must not start with '-'." ;;
+	*[!-[:alnum:]._+@]* | -* | +* | .* ) Error "Invalid parameter 'USEREMAIL': must be a plain email address or a local username." ;;
 esac
 
 ## Build the message's subject

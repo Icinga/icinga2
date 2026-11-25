@@ -2576,7 +2576,7 @@ information.
   `notification_hostname`        | **Required.** The host's `FQDN`. Defaults to `$host.name$`.
   `notification_hostdisplayname` | **Required.** The host's display name. Defaults to `$host.display_name$`.
   `notification_hostoutput`      | **Required.** Output from host check. Defaults to `$host.output$`.
-  `notification_useremail`       | **Required.** The notification's recipient(s). Defaults to `$user.email$`.
+  `notification_useremail`       | **Required.** The notification's recipient. Defaults to `$user.email$`.
   `notification_hoststate`       | **Required.** Current state of host. Defaults to `$host.state$`.
   `notification_type`            | **Required.** Type of notification. Defaults to `$notification.type$`.
   `notification_hostnotes`       | **Optional.** The host's notes. Defaults to `$host.notes$`.
@@ -2605,7 +2605,7 @@ information.
   `notification_hostdisplayname`    | **Required.** Host display name. Defaults to `$host.display_name$`.
   `notification_servicedisplayname` | **Required.** Service display name. Defaults to `$service.display_name$`.
   `notification_serviceoutput`      | **Required.** Output from service check. Defaults to `$service.output$`.
-  `notification_useremail`          | **Required.** The notification's recipient(s). Defaults to `$user.email$`.
+  `notification_useremail`          | **Required.** The notification's recipient. Defaults to `$user.email$`.
   `notification_servicestate`       | **Required.** Current state of host. Defaults to `$service.state$`.
   `notification_type`               | **Required.** Type of notification. Defaults to `$notification.type$`.
   `notification_hostnotes`          | **Optional.** The host's notes. Defaults to `$host.notes$`.
