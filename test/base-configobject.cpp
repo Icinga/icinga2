@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Icinga GmbH <https://icinga.com>
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "icinga/host.hpp"
 #include <BoostTestTargetConfig.h>
+#include "icinga/host.hpp"
 
 using namespace icinga;
 
