@@ -180,7 +180,7 @@ BOOST_AUTO_TEST_CASE(stats)
 BOOST_AUTO_TEST_CASE(slow_disk_does_not_block_check_results)
 {
 	auto slowDir = m_Dir / "slow";
-	auto fifo    = (slowDir / "host-perfdata").string();
+	auto fifo = (slowDir / "host-perfdata").string();
 	m_Writer->SetHostTempPath(fifo);
 
 	// The writer can't open its file as long as the directory doesn't exist. A stream that failed to open isn't
