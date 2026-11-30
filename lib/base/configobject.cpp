@@ -229,6 +229,9 @@ void ConfigObject::RestoreAttribute(const String& attr, bool updateVersion)
 
 	if (!original_attributes)
 		return;
+	if (tokens.size() == 1 && !original_attributes->Contains(attr)) {
+		return;
+	}
 
 	Value oldValue = original_attributes->Get(attr);
 	Value newValue;
@@ -259,6 +262,20 @@ void ConfigObject::RestoreAttribute(const String& attr, bool updateVersion)
 
 		if (!current.IsObjectType<Dictionary>())
 			BOOST_THROW_EXCEPTION(std::invalid_argument("Value must be a dictionary."));
+
+		if (!original_attributes->Contains(attr)) {
+			bool hasModifiedChild = false;
+			ObjectLock olock(original_attributes);
+			for (const auto& kv : original_attributes) {
+				if (String(kv.first).Find(attr + ".") == 0) {
+					hasModifiedChild = true;
+					break;
+				}
+			}
+			if (!hasModifiedChild) {
+				return;
+			}
+		}
 
 		Dictionary::Ptr dict = current;
 
@@ -316,11 +333,6 @@ void ConfigObject::RestoreAttribute(const String& attr, bool updateVersion)
 
 
 	} else {
-		// Nothing to restore: the attribute was never modified at runtime.
-		if (!original_attributes->Contains(attr)) {
-			return;
-		}
-
 		newValue = oldValue;
 	}
 
