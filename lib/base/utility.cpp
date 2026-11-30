@@ -722,18 +722,54 @@ void Utility::RemoveDirRecursive(const String& path)
 }
 
 /*
- * Copies a source file to a target location.
+ * Copies a source file to a target location
+ * by copying it to a temporary file next to the target first and then renaming it.
  * Caller must ensure that the target's base directory exists and is writable.
  */
 void Utility::CopyFile(const String& source, const String& target)
 {
 	namespace fs = boost::filesystem;
 
+	String tempFilename = target + ".tmp.XXXXXX";
+
+#ifdef _WIN32
+	int fd = MksTemp(&tempFilename[0]);
+#else  /* _WIN32 */
+	int fd = mkstemp(&tempFilename[0]);
+#endif /* _WIN32 */
+
+	if (fd < 0) {
+		auto error(errno);
+
+		BOOST_THROW_EXCEPTION(
+			posix_error()
+			<< boost::errinfo_api_function("mkstemp") << boost::errinfo_errno(error)
+			<< boost::errinfo_file_name(tempFilename)
+		);
+	}
+
+	(void)::close(fd);
+
+	try {
 #if BOOST_VERSION >= 107400
-	fs::copy_file(fs::path(source.Begin(), source.End()), fs::path(target.Begin(), target.End()), fs::copy_options::overwrite_existing);
+		fs::copy_file(
+			fs::path(source.Begin(), source.End()),
+			fs::path(tempFilename.Begin(), tempFilename.End()),
+			fs::copy_options::overwrite_existing
+		);
 #else /* BOOST_VERSION */
-	fs::copy_file(fs::path(source.Begin(), source.End()), fs::path(target.Begin(), target.End()), fs::copy_option::overwrite_if_exists);
+		fs::copy_file(
+			fs::path(source.Begin(), source.End()),
+			fs::path(tempFilename.Begin(), tempFilename.End()),
+			fs::copy_option::overwrite_if_exists
+		);
 #endif /* BOOST_VERSION */
+
+		RenameFile(tempFilename, target);
+	} catch (...) {
+		(void)unlink(tempFilename.CStr());
+		throw;
+	}
 }
 
 /*
