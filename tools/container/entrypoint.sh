@@ -137,7 +137,7 @@ msmtprc_path="/var/lib/icinga2/.msmtprc"
 if [ ! -e "$msmtprc_path" ] && [ -n "${MSMTPRC}" ]; then
     icinga2_log "information" "Configuring msmtp with the provided MSMTPRC environment variable."
     printf "%s" "$MSMTPRC" > "$msmtprc_path"
-    chmod 0640 "$msmtprc_path"
+    chmod 0600 "$msmtprc_path"
 fi
 
 icinga2_log "information" "Finished Icinga 2 Docker entrypoint script."
