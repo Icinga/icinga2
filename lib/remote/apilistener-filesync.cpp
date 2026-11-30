@@ -191,6 +191,8 @@ void ApiListener::SendConfigUpdate(const JsonRpcConnection::Ptr& aclient)
 
 	String zonesDir = GetApiZonesDir();
 
+	std::shared_lock lock{m_ConfigSyncProductionLock};
+
 	for (const Zone::Ptr& zone : ConfigType::GetObjectsByType<Zone>()) {
 		String zoneName = zone->GetName();
 		String zoneDir = zonesDir + zoneName;
@@ -606,28 +608,32 @@ void ApiListener::TryActivateZonesStage(const std::vector<String>& relativePaths
 		Log(LogInformation, "ApiListener")
 			<< "Config validation for stage '" << apiZonesStageDir << "' was OK, replacing into '" << apiZonesDir << "' and triggering reload.";
 
-		// Purge production before copying stage.
-		if (Utility::PathExists(apiZonesDir)) {
-			Utility::RemoveDirRecursive(apiZonesDir);
-		}
+		{
+			std::unique_lock lock{m_ConfigSyncProductionLock};
 
-		Utility::MkDirP(apiZonesDir, 0700);
-
-		// Copy all synced configuration files from stage to production.
-		for (const String& path : relativePaths) {
-			if (!Utility::PathExists(apiZonesStageDir + path)) {
-				continue;
+			// Purge production before copying stage.
+			if (Utility::PathExists(apiZonesDir)) {
+				Utility::RemoveDirRecursive(apiZonesDir);
 			}
 
-			Log(LogInformation, "ApiListener")
-				<< "Copying file '" << path << "' from config sync staging to production zones directory.";
+			Utility::MkDirP(apiZonesDir, 0700);
 
-			String stagePath = apiZonesStageDir + path;
-			String currentPath = apiZonesDir + path;
+			// Copy all synced configuration files from stage to production.
+			for (const String& path : relativePaths) {
+				if (!Utility::PathExists(apiZonesStageDir + path)) {
+					continue;
+				}
 
-			Utility::MkDirP(Utility::DirName(currentPath), 0700);
+				Log(LogInformation, "ApiListener")
+					<< "Copying file '" << path << "' from config sync staging to production zones directory.";
 
-			Utility::CopyFile(stagePath, currentPath);
+				String stagePath = apiZonesStageDir + path;
+				String currentPath = apiZonesDir + path;
+
+				Utility::MkDirP(Utility::DirName(currentPath), 0700);
+
+				Utility::CopyFile(stagePath, currentPath);
+			}
 		}
 
 		// Clear any failed deployment before

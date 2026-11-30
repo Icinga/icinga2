@@ -29,6 +29,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <shared_mutex>
 
 namespace icinga
 {
@@ -248,6 +249,7 @@ private:
 
 	/* filesync */
 	static std::mutex m_ConfigSyncStageLock;
+	static inline std::shared_mutex m_ConfigSyncProductionLock;
 
 	void SyncLocalZoneDirs() const;
 	void SyncLocalZoneDir(const Zone::Ptr& zone) const;
