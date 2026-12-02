@@ -8,6 +8,13 @@ Specific version upgrades are described below. Please note that version
 updates are incremental. An upgrade from v2.6 to v2.8 requires to
 follow the instructions for v2.7 too.
 
+## Upgrading to v2.16.7 or v2.15.8 <a id="upgrading-to-2-16-7"></a>
+
+The `mail-host-notification.sh` and `mail-service-notification.sh` scripts shipped with Icinga 2 in
+`/etc/icinga2/scripts` received another security fix. If any of these was modified locally, the fix might not be
+applied automatically. After upgrading, make sure to check if there are any files with an extension like `.dpkg-dist`
+or `.rpmnew` next to it. If so, you need to incorporate the changes from these files into your configuration manually.
+
 ## Upgrading to v2.16.6 or v2.15.7 <a id="upgrading-to-2-16-6"></a>
 
 ### Security fixes in the default email notification scripts
