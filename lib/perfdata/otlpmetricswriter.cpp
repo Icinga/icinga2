@@ -76,25 +76,14 @@ void OTLPMetricsWriter::Start(bool runtimeCreated)
 {
 	ObjectImpl::Start(runtimeCreated);
 
-	OTelConnInfo connInfo;
-	connInfo.EnableTls = GetEnableTls();
-	connInfo.VerifyPeerCertificate = !GetTlsInsecureNoverify();
-	connInfo.Host = GetHost();
-	connInfo.Port = GetPort();
-	connInfo.TlsCaCrt = GetTlsCaFile();
-	connInfo.TlsCrt = GetTlsCertFile();
-	connInfo.TlsKey = GetTlsKeyFile();
-	connInfo.MetricsEndpoint = GetMetricsEndpoint();
-	if (auto auth = GetBasicAuth(); auth) {
-		connInfo.BasicAuth = Base64::Encode(auth->Get("username") + ":" + auth->Get("password"));
-	}
-
-	m_Exporter.reset(new OTel{connInfo});
+	InitExporter();
 }
 
 void OTLPMetricsWriter::Resume()
 {
 	ObjectImpl::Resume();
+
+	InitExporter();
 
 	Log(LogInformation, "OTLPMetricsWriter")
 		<< "'" << GetName() << "' resumed.";
@@ -163,6 +152,29 @@ void OTLPMetricsWriter::Pause()
 		<< "'" << GetName() << "' paused.";
 
 	ObjectImpl::Pause();
+}
+
+/**
+ * Create the OTel exporter exactly once, whichever of Start() and Resume() runs first.
+ */
+void OTLPMetricsWriter::InitExporter()
+{
+	boost::call_once(m_ExporterOnce, [this] {
+		OTelConnInfo connInfo;
+		connInfo.EnableTls = GetEnableTls();
+		connInfo.VerifyPeerCertificate = !GetTlsInsecureNoverify();
+		connInfo.Host = GetHost();
+		connInfo.Port = GetPort();
+		connInfo.TlsCaCrt = GetTlsCaFile();
+		connInfo.TlsCrt = GetTlsCertFile();
+		connInfo.TlsKey = GetTlsKeyFile();
+		connInfo.MetricsEndpoint = GetMetricsEndpoint();
+		if (auto auth = GetBasicAuth(); auth) {
+			connInfo.BasicAuth = Base64::Encode(auth->Get("username") + ":" + auth->Get("password"));
+		}
+
+		m_Exporter.reset(new OTel{connInfo});
+	});
 }
 
 void OTLPMetricsWriter::CheckResultHandler(const Checkable::Ptr& checkable, const CheckResult::Ptr& cr)
