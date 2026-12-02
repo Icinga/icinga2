@@ -70,11 +70,6 @@ void OTLPMetricsWriter::OnConfigLoaded()
 	} else {
 		SetHAMode(HARunOnce);
 	}
-}
-
-void OTLPMetricsWriter::Start(bool runtimeCreated)
-{
-	ObjectImpl::Start(runtimeCreated);
 
 	OTelConnInfo connInfo;
 	connInfo.EnableTls = GetEnableTls();
