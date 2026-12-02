@@ -19,7 +19,7 @@ $MsvcVersion = '14.3'
 
 $BoostVersion = @(1, 92, 0)
 
-$OpensslVersion = '3_5_9'
+$OpensslVersion = '3_5_10'
 
 $WinFlexBisonVersion = '2.5.24'
 
