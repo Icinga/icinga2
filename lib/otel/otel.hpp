@@ -26,15 +26,11 @@ namespace icinga
  *
  * @ingroup otel
  */
-struct OTelConnInfo
-{
-	bool EnableTls{false};
+struct OTelConnInfo {
 	bool VerifyPeerCertificate{true};
 	int Port;
 	String Host;
-	String TlsCaCrt;
-	String TlsCrt;
-	String TlsKey;
+	Shared<boost::asio::ssl::context>::Ptr TlsContext; // TLS is disabled if this is null.
 	String MetricsEndpoint;
 	String BasicAuth; // Base64-encoded "username:password" string for basic authentication.
 };
@@ -110,7 +106,6 @@ private:
 
 	const OTelConnInfo m_ConnInfo;
 	std::optional<AsioTlsOrTcpStream> m_Stream;
-	Shared<boost::asio::ssl::context>::Ptr m_TlsContext;
 	IoStrand m_Strand;
 
 	AsioConditionVariable m_ExportAsioCV; // Event to signal when a new export request is available.
