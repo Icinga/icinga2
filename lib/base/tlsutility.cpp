@@ -2,24 +2,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "base/tlsutility.hpp"
-#include "base/convert.hpp"
-#include "base/logger.hpp"
+#include "base/application.hpp"
 #include "base/context.hpp"
 #include "base/convert.hpp"
-#include "base/utility.hpp"
-#include "base/application.hpp"
 #include "base/exception.hpp"
+#include "base/logger.hpp"
+#include "base/utility.hpp"
 #include <boost/asio/ssl/context.hpp>
-#include <openssl/opensslv.h>
+#include <boost/thread/once.hpp>
+#include <fstream>
 #include <openssl/crypto.h>
+#include <openssl/opensslv.h>
 #include <openssl/ssl.h>
 #include <openssl/ssl3.h>
-#include <fstream>
 
 namespace icinga
 {
 
-static bool l_SSLInitialized = false;
 static std::mutex l_RandomMutex;
 
 String GetOpenSSLVersion()
@@ -57,21 +56,20 @@ static unsigned long OpenSSLIDCallback()
  */
 void InitializeOpenSSL()
 {
-	if (l_SSLInitialized)
-		return;
+	static boost::once_flag once = BOOST_ONCE_INIT;
 
-	SSL_library_init();
-	SSL_load_error_strings();
+	boost::call_once(once, []() {
+		SSL_library_init();
+		SSL_load_error_strings();
 
-	SSL_COMP_get_compression_methods();
+		SSL_COMP_get_compression_methods();
 
 #if OPENSSL_VERSION_NUMBER < 0x10100000L
-	l_Mutexes = new std::mutex[CRYPTO_num_locks()];
-	CRYPTO_set_locking_callback(&OpenSSLLockingCallback);
-	CRYPTO_set_id_callback(&OpenSSLIDCallback);
+		l_Mutexes = new std::mutex[CRYPTO_num_locks()];
+		CRYPTO_set_locking_callback(&OpenSSLLockingCallback);
+		CRYPTO_set_id_callback(&OpenSSLIDCallback);
 #endif /* OPENSSL_VERSION_NUMBER < 0x10100000L */
-
-	l_SSLInitialized = true;
+	});
 }
 
 static void InitSslContext(const Shared<boost::asio::ssl::context>::Ptr& context, const String& pubkey, const String& privkey, const String& cakey)
