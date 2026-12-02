@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "perfdata/elasticsearchwriter.hpp"
+#include "base/application.hpp"
+#include "base/base64.hpp"
 #include "base/defer.hpp"
+#include "base/exception.hpp"
+#include "base/json.hpp"
+#include "base/perfdatavalue.hpp"
+#include "base/statsfunction.hpp"
+#include "base/stream.hpp"
+#include "base/tlsutility.hpp"
+#include "base/utility.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/compatutility.hpp"
+#include "icinga/macroprocessor.hpp"
+#include "icinga/service.hpp"
 #include "perfdata/elasticsearchwriter-ti.cpp"
 #include "remote/url.hpp"
-#include "icinga/compatutility.hpp"
-#include "icinga/service.hpp"
-#include "icinga/macroprocessor.hpp"
-#include "icinga/checkcommand.hpp"
-#include "base/application.hpp"
-#include "base/stream.hpp"
-#include "base/base64.hpp"
-#include "base/json.hpp"
-#include "base/utility.hpp"
-#include "base/perfdatavalue.hpp"
-#include "base/exception.hpp"
-#include "base/statsfunction.hpp"
 #include <boost/algorithm/string.hpp>
 #include <string>
 #include <utility>
@@ -40,6 +41,18 @@ void ElasticsearchWriter::OnConfigLoaded()
 		SetHAMode(HARunEverywhere);
 	} else {
 		SetHAMode(HARunOnce);
+	}
+
+	if (GetEnableTls()) {
+		try {
+			m_SslContext = MakeAsioSslContext(GetCertPath(), GetKeyPath(), GetCaPath());
+		} catch (const std::exception& ex) {
+			BOOST_THROW_EXCEPTION(ScriptError(
+				"Cannot make SSL context for cert path: '" + GetCertPath() + "' key path: '" + GetKeyPath() +
+					"' ca path: '" + GetCaPath() + "': " + ex.what(),
+				GetDebugInfo()
+			));
+		}
 	}
 }
 
@@ -69,21 +82,6 @@ void ElasticsearchWriter::StatsFunc(const Dictionary::Ptr& status, const Array::
 	}
 
 	status->Set("elasticsearchwriter", new Dictionary(std::move(nodes)));
-}
-
-void ElasticsearchWriter::Start(bool runtimeCreated)
-{
-	ObjectImpl::Start(runtimeCreated);
-
-	if (GetEnableTls()) {
-		try {
-			m_SslContext = MakeAsioSslContext(GetCertPath(), GetKeyPath(), GetCaPath());
-		} catch (const std::exception& ex) {
-			Log(LogCritical, "ElasticsearchWriter")
-				<< "Unable to create SSL context: " << ex.what();
-			throw;
-		}
-	}
 }
 
 void ElasticsearchWriter::Resume()
