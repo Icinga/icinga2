@@ -57,6 +57,7 @@ private:
 
 	WorkQueue m_WorkQueue{10'000'000, 1};
 	boost::signals2::connection m_CheckResultsSlot, m_ActiveChangedSlot;
+	Shared<boost::asio::ssl::context>::Ptr m_TlsContext;
 	OTel::Ptr m_Exporter;
 	Timer::Ptr m_FlushTimer;
 	std::atomic_bool m_TimerFlushInProgress{false}; // Whether a timer-initiated flush is in progress.
