@@ -165,7 +165,7 @@ Value ApiListener::ConfigUpdateObjectAPIHandler(const MessageOrigin::Ptr& origin
 		return Empty;
 
 	/* update object attributes if version was changed or if this is a new object */
-	if (newObject || objVersion <= object->GetVersion()) {
+	if (!newObject && objVersion <= object->GetVersion()) {
 		Log(LogNotice, "ApiListener")
 			<< "Discarding config update"
 			<< " from '" << identity << "' (endpoint: '" << endpoint->GetName() << "', zone: '" << endpointZone->GetName() << "')"
