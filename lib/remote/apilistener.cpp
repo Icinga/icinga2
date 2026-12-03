@@ -1316,6 +1316,7 @@ bool ApiListener::RelayMessageOne(
 	}
 
 	Endpoint::Ptr localEndpoint = GetLocalEndpoint();
+	double ts = message->Get("ts");
 
 	std::vector<Endpoint::Ptr> skippedEndpoints;
 
@@ -1410,6 +1411,8 @@ bool ApiListener::RelayMessageOne(
 				}
 			}
 
+			targetEndpoint->RaiseLogPositionBarrier(ts);
+
 			if (!SyncSendMessage(targetEndpoint, message)) {
 				sendFailed = true;
 				continue;
@@ -1427,11 +1430,8 @@ bool ApiListener::RelayMessageOne(
 		}
 	}
 
-	if (!skippedEndpoints.empty()) {
-		double ts = message->Get("ts");
-
-		for (const Endpoint::Ptr& skippedEndpoint : skippedEndpoints)
-			skippedEndpoint->SetLocalLogPosition(ts);
+	for (const Endpoint::Ptr& skippedEndpoint : skippedEndpoints) {
+		skippedEndpoint->SkipLocalLogPosition(ts);
 	}
 
 	return !needsReplay;
@@ -1558,19 +1558,22 @@ void ApiListener::LogGlobHandler(std::vector<std::uint64_t>& files, const String
 void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 {
 	Endpoint::Ptr endpoint = client->GetEndpoint();
+
 	Defer resetEndpointSyncing ([&endpoint]() {
 		ObjectLock olock(endpoint);
 		endpoint->SetSyncing(false);
 	});
 
+	double peer_ts = endpoint->GetLocalLogPosition();
+
 	if (endpoint->GetLogDuration() == 0) {
+		endpoint->SetLogPositionBarrier(peer_ts);
 		return;
 	}
 
 	CONTEXT("Replaying log for Endpoint '" << endpoint->GetName() << "'");
 
 	int count = -1;
-	double peer_ts = endpoint->GetLocalLogPosition();
 	bool last_sync = false;
 
 	Endpoint::Ptr target_endpoint = client->GetEndpoint();
@@ -1579,6 +1582,7 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 	Zone::Ptr target_zone = target_endpoint->GetZone();
 
 	if (!target_zone) {
+		endpoint->SetLogPositionBarrier(peer_ts);
 		return;
 	}
 
@@ -1685,6 +1689,13 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 		}
 
 		if (last_sync) {
+			endpoint->SetLogPositionBarrier(peer_ts);
+
+			{
+				ObjectLock olock(endpoint);
+				endpoint->SetSyncing(false);
+			}
+
 			return;
 		}
 	}

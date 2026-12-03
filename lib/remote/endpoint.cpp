@@ -12,6 +12,7 @@
 #include "remote/endpoint-ti.cpp"
 #include "remote/jsonrpcconnection.hpp"
 #include "remote/zone.hpp"
+#include <algorithm>
 
 using namespace icinga;
 
@@ -58,6 +59,8 @@ void Endpoint::AddClient(const JsonRpcConnection::Ptr& client)
 {
 	bool was_master = ApiListener::GetInstance()->IsMaster();
 
+	SetLogPositionBarrier(std::numeric_limits<double>::infinity());
+
 	{
 		std::unique_lock<std::mutex> lock(m_ClientsLock);
 		m_Clients.insert(client);
@@ -102,6 +105,29 @@ std::set<JsonRpcConnection::Ptr> Endpoint::GetClients() const
 Zone::Ptr Endpoint::GetZone() const
 {
 	return m_Zone;
+}
+
+void Endpoint::SetLogPositionBarrier(double ts)
+{
+	std::unique_lock<std::mutex> lock(m_LogPositionMutex);
+	m_LogPositionBarrier = ts;
+}
+
+void Endpoint::RaiseLogPositionBarrier(double ts)
+{
+	std::unique_lock<std::mutex> lock(m_LogPositionMutex);
+
+	m_LogPositionBarrier = std::max(ts, m_LogPositionBarrier);
+}
+
+void Endpoint::SkipLocalLogPosition(double ts)
+{
+	std::unique_lock<std::mutex> lock(m_LogPositionMutex);
+	double pos = GetLocalLogPosition();
+
+	if (pos >= m_LogPositionBarrier && ts > pos) {
+		SetLocalLogPosition(ts);
+	}
 }
 
 bool Endpoint::GetConnected() const
