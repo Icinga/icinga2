@@ -607,15 +607,17 @@ void ApiListener::TryActivateZonesStage(const std::vector<String>& relativePaths
 			<< "Config validation for stage '" << apiZonesStageDir << "' was OK, replacing into '" << apiZonesDir << "' and triggering reload.";
 
 		// Purge production before copying stage.
-		if (Utility::PathExists(apiZonesDir))
+		if (Utility::PathExists(apiZonesDir)) {
 			Utility::RemoveDirRecursive(apiZonesDir);
+		}
 
 		Utility::MkDirP(apiZonesDir, 0700);
 
 		// Copy all synced configuration files from stage to production.
 		for (const String& path : relativePaths) {
-			if (!Utility::PathExists(apiZonesStageDir + path))
+			if (!Utility::PathExists(apiZonesStageDir + path)) {
 				continue;
+			}
 
 			Log(LogInformation, "ApiListener")
 				<< "Copying file '" << path << "' from config sync staging to production zones directory.";
