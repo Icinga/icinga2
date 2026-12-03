@@ -1571,7 +1571,6 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 
 	int count = -1;
 	double peer_ts = endpoint->GetLocalLogPosition();
-	double logpos_ts = peer_ts;
 	bool last_sync = false;
 
 	Endpoint::Ptr target_endpoint = client->GetEndpoint();
@@ -1671,20 +1670,6 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 				}
 
 				peer_ts = pmessage->Get("timestamp");
-
-				if (file.first > logpos_ts + 10) {
-					logpos_ts = file.first;
-
-					Dictionary::Ptr lmessage = new Dictionary({
-						{ "jsonrpc", "2.0" },
-						{ "method", "log::SetLogPosition" },
-						{ "params", new Dictionary({
-							{ "log_position", logpos_ts }
-						}) }
-					});
-
-					client->SendMessage(lmessage);
-				}
 			}
 
 			logStream->Close();
