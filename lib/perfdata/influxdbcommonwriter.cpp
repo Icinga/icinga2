@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "perfdata/influxdbcommonwriter.hpp"
+#include "base/application.hpp"
 #include "base/defer.hpp"
+#include "base/exception.hpp"
+#include "base/json.hpp"
+#include "base/logger.hpp"
+#include "base/objectlock.hpp"
+#include "base/tlsutility.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/icingaapplication.hpp"
+#include "icinga/macroprocessor.hpp"
+#include "icinga/service.hpp"
 #include "perfdata/influxdbcommonwriter-ti.cpp"
 #include "remote/url.hpp"
-#include "icinga/service.hpp"
-#include "icinga/macroprocessor.hpp"
-#include "icinga/icingaapplication.hpp"
-#include "icinga/checkcommand.hpp"
-#include "base/application.hpp"
-#include "base/objectlock.hpp"
-#include "base/logger.hpp"
-#include "base/json.hpp"
-#include "base/exception.hpp"
 #include <boost/algorithm/string.hpp>
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
@@ -58,19 +59,16 @@ void InfluxdbCommonWriter::OnConfigLoaded()
 	} else {
 		SetHAMode(HARunOnce);
 	}
-}
-
-void InfluxdbCommonWriter::Start(bool runtimeCreated)
-{
-	ObjectImpl::Start(runtimeCreated);
 
 	if (GetSslEnable()) {
 		try {
 			m_SslContext = MakeAsioSslContext(GetSslCert(), GetSslKey(), GetSslCaCert());
 		} catch (const std::exception& ex) {
-			Log(LogCritical, GetReflectionType()->GetName())
-				<< "Unable to create SSL context: " << ex.what();
-			throw;
+			BOOST_THROW_EXCEPTION(ScriptError(
+				"Cannot make SSL context for cert path: '" + GetSslCert() + "' key path: '" + GetSslKey() +
+					"' ca path: '" + GetSslCaCert() + "': " + ex.what(),
+				GetDebugInfo()
+			));
 		}
 	}
 }

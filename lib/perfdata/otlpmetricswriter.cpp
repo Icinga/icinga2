@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "perfdata/otlpmetricswriter.hpp"
-#include "perfdata/otlpmetricswriter-ti.cpp"
 #include "base/base64.hpp"
 #include "base/defer.hpp"
+#include "base/exception.hpp"
 #include "base/json.hpp"
 #include "base/object-packer.hpp"
 #include "base/perfdatavalue.hpp"
 #include "base/statsfunction.hpp"
+#include "base/tlsutility.hpp"
 #include "icinga/checkable.hpp"
 #include "icinga/checkcommand.hpp"
 #include "icinga/macroprocessor.hpp"
 #include "icinga/service.hpp"
+#include "perfdata/otlpmetricswriter-ti.cpp"
 #include <future>
 
 using namespace icinga;
@@ -70,6 +72,18 @@ void OTLPMetricsWriter::OnConfigLoaded()
 	} else {
 		SetHAMode(HARunOnce);
 	}
+
+	if (GetEnableTls()) {
+		try {
+			m_TlsContext = MakeAsioSslContext(GetTlsCertFile(), GetTlsKeyFile(), GetTlsCaFile());
+		} catch (const std::exception& ex) {
+			BOOST_THROW_EXCEPTION(ScriptError(
+				"Cannot make SSL context for cert path: '" + GetTlsCertFile() + "' key path: '" + GetTlsKeyFile() +
+					"' ca path: '" + GetTlsCaFile() + "': " + ex.what(),
+				GetDebugInfo()
+			));
+		}
+	}
 }
 
 void OTLPMetricsWriter::Start(bool runtimeCreated)
@@ -77,13 +91,10 @@ void OTLPMetricsWriter::Start(bool runtimeCreated)
 	ObjectImpl::Start(runtimeCreated);
 
 	OTelConnInfo connInfo;
-	connInfo.EnableTls = GetEnableTls();
 	connInfo.VerifyPeerCertificate = !GetTlsInsecureNoverify();
 	connInfo.Host = GetHost();
 	connInfo.Port = GetPort();
-	connInfo.TlsCaCrt = GetTlsCaFile();
-	connInfo.TlsCrt = GetTlsCertFile();
-	connInfo.TlsKey = GetTlsKeyFile();
+	connInfo.TlsContext = m_TlsContext;
 	connInfo.MetricsEndpoint = GetMetricsEndpoint();
 	if (auto auth = GetBasicAuth(); auth) {
 		connInfo.BasicAuth = Base64::Encode(auth->Get("username") + ":" + auth->Get("password"));

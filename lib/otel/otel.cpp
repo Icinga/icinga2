@@ -5,7 +5,6 @@
 #include "base/application.hpp"
 #include "base/defer.hpp"
 #include "base/tcpsocket.hpp"
-#include "base/tlsutility.hpp"
 #include <boost/asio/read.hpp>
 #include <boost/beast/http/message.hpp>
 #include <boost/lexical_cast.hpp>
@@ -68,9 +67,6 @@ OTel::OTel(OTelConnInfo& connInfo, boost::asio::io_context& io)
 	  m_Exporting{false},
 	  m_Stopped{false}
 {
-	if (m_ConnInfo.EnableTls) {
-		m_TlsContext = MakeAsioSslContext(m_ConnInfo.TlsCrt, m_ConnInfo.TlsKey, m_ConnInfo.TlsCaCrt);
-	}
 }
 
 void OTel::Start()
@@ -240,8 +236,10 @@ void OTel::Connect(boost::asio::yield_context& yc)
 	for (uint64_t attempt = 1; !m_Stopped; ++attempt) {
 		try {
 			decltype(m_Stream) stream;
-			if (m_ConnInfo.EnableTls) {
-				stream = Shared<AsioTlsStream>::Make(m_Strand.get_inner_executor().context(), *m_TlsContext, m_ConnInfo.Host);
+			if (m_ConnInfo.TlsContext) {
+				stream = Shared<AsioTlsStream>::Make(
+					m_Strand.get_inner_executor().context(), *m_ConnInfo.TlsContext, m_ConnInfo.Host
+				);
 			} else {
 				stream = Shared<AsioTcpStream>::Make(m_Strand.get_inner_executor().context());
 			}
