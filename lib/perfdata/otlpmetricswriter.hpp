@@ -20,7 +20,6 @@ public:
 
 	static void StatsFunc(const Dictionary::Ptr& status, const Array::Ptr& perfdata);
 
-	void Start(bool runtimeCreated) override;
 	void OnConfigLoaded() override;
 	void Resume() override;
 	void Pause() override;
