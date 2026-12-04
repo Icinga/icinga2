@@ -1209,6 +1209,7 @@ void ApiListener::RelayMessage(const MessageOrigin::Ptr& origin,
 	m_RelayQueue.Enqueue([this, origin, secobj, message, log]() { SyncRelayMessage(origin, secobj, message, log); }, PriorityNormal, true);
 }
 
+/* must hold m_LogLock */
 void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObject::Ptr& secobj)
 {
 	double ts = message->Get("ts");
@@ -1227,7 +1228,6 @@ void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObj
 		pmessage->Set("secobj", secname);
 	}
 
-	std::unique_lock<std::mutex> lock(m_LogLock);
 	if (m_LogFile) {
 		NetString::WriteStringToStream(m_LogFile, JsonEncode(pmessage));
 		m_LogMessageCount++;
@@ -1468,6 +1468,8 @@ void ApiListener::SyncRelayMessage(const MessageOrigin::Ptr& origin,
 	 * confirmed to have been processed by the peer via log::SetLogPosition.
 	 */
 	bool alwaysLog = log && boost::algorithm::starts_with(String(message->Get("method")), "config::");
+
+	std::unique_lock<std::mutex> lock(m_LogLock);
 
 	bool need_log = !RelayMessageOne(target_zone, origin, message, master, alwaysLog);
 
