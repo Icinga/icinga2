@@ -1,25 +1,26 @@
 /* Icinga 2 | (c) 2012 Icinga GmbH | GPLv2+ */
 
 #include "perfdata/graphitewriter.hpp"
-#include "perfdata/graphitewriter-ti.cpp"
-#include "icinga/service.hpp"
-#include "icinga/checkcommand.hpp"
-#include "icinga/macroprocessor.hpp"
-#include "icinga/icingaapplication.hpp"
-#include "base/tcpsocket.hpp"
-#include "base/configtype.hpp"
-#include "base/objectlock.hpp"
-#include "base/logger.hpp"
-#include "base/convert.hpp"
-#include "base/utility.hpp"
-#include "base/perfdatavalue.hpp"
 #include "base/application.hpp"
-#include "base/stream.hpp"
-#include "base/networkstream.hpp"
+#include "base/configtype.hpp"
+#include "base/convert.hpp"
 #include "base/exception.hpp"
+#include "base/logger.hpp"
+#include "base/networkstream.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
+#include "base/sanitizer.hpp"
 #include "base/statsfunction.hpp"
+#include "base/stream.hpp"
+#include "base/tcpsocket.hpp"
+#include "base/utility.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/icingaapplication.hpp"
+#include "icinga/macroprocessor.hpp"
+#include "icinga/service.hpp"
+#include "perfdata/graphitewriter-ti.cpp"
 #include <boost/algorithm/string.hpp>
-#include <boost/algorithm/string/replace.hpp>
+#include <boost/range/algorithm/replace_if.hpp>
 #include <utility>
 
 using namespace icinga;
@@ -273,17 +274,8 @@ void GraphiteWriter::CheckResultHandler(const Checkable::Ptr& checkable, const C
 		resolvers.emplace_back("service", service);
 	resolvers.emplace_back("host", host);
 
-	String prefix;
-
-	if (service) {
-		prefix = MacroProcessor::ResolveMacros(GetServiceNameTemplate(), resolvers, cr, nullptr, [](const Value& value) -> Value {
-			return EscapeMacroMetric(value);
-		});
-	} else {
-		prefix = MacroProcessor::ResolveMacros(GetHostNameTemplate(), resolvers, cr, nullptr, [](const Value& value) -> Value {
-			return EscapeMacroMetric(value);
-		});
-	}
+	String prefix = service ? GetServiceNameTemplate() : GetHostNameTemplate();
+	prefix = MacroProcessor::ResolveMacros(std::move(prefix), resolvers, cr, nullptr, SanitizeMacroOutput);
 
 	std::vector<std::pair<String, double>> metadata;
 	if (GetEnableSendMetadata()) {
@@ -351,20 +343,20 @@ void GraphiteWriter::SendPerfdata(const Checkable::Ptr& checkable, const String&
 			}
 		}
 
-		String escapedKey = EscapeMetricLabel(pdv->GetLabel());
+		String key = NormalizeScope(pdv->GetLabel());
 		double ts = cr->GetExecutionEnd();
 
-		SendMetric(checkable, prefix, escapedKey + ".value", pdv->GetValue(), ts);
+		SendMetric(checkable, prefix, key + ".value", pdv->GetValue(), ts);
 
 		if (GetEnableSendThresholds()) {
 			if (!pdv->GetCrit().IsEmpty())
-				SendMetric(checkable, prefix, escapedKey + ".crit", pdv->GetCrit(), ts);
+				SendMetric(checkable, prefix, key + ".crit", pdv->GetCrit(), ts);
 			if (!pdv->GetWarn().IsEmpty())
-				SendMetric(checkable, prefix, escapedKey + ".warn", pdv->GetWarn(), ts);
+				SendMetric(checkable, prefix, key + ".warn", pdv->GetWarn(), ts);
 			if (!pdv->GetMin().IsEmpty())
-				SendMetric(checkable, prefix, escapedKey + ".min", pdv->GetMin(), ts);
+				SendMetric(checkable, prefix, key + ".min", pdv->GetMin(), ts);
 			if (!pdv->GetMax().IsEmpty())
-				SendMetric(checkable, prefix, escapedKey + ".max", pdv->GetMax(), ts);
+				SendMetric(checkable, prefix, key + ".max", pdv->GetMax(), ts);
 		}
 	}
 }
@@ -385,7 +377,8 @@ void GraphiteWriter::SendMetric(const Checkable::Ptr& checkable, const String& p
 	namespace asio = boost::asio;
 
 	std::ostringstream msgbuf;
-	msgbuf << prefix << "." << name << " " << Convert::ToString(value) << " " << static_cast<long>(ts);
+	msgbuf << SanitizeMetric(prefix) << "." << SanitizeMetric(name) << " " << Convert::ToString(value) << " "
+		   << static_cast<long>(ts);
 
 	Log(LogDebug, "GraphiteWriter")
 		<< "Checkable '" << checkable->GetName() << "' adds to metric list: '" << msgbuf.str() << "'.";
@@ -410,45 +403,31 @@ void GraphiteWriter::SendMetric(const Checkable::Ptr& checkable, const String& p
 }
 
 /**
- * Escape metric tree elements
+ * Sanitize (part of) a metric
  *
- * Dots are not allowed, e.g. in host names
+ * This removes both types of slashes, spaces and control characters. Since this can apply to
+ * larger parts of the output strings, periods ('.') are not replaced, they are handled at a
+ * lower level in `SanitizeMacroOutput()`.
  *
- * @param str Metric part name
- * @return Escape string
- */
-String GraphiteWriter::EscapeMetric(const String& str)
-{
-	String result = str;
-
-	//don't allow '.' in metric prefixes
-	boost::replace_all(result, " ", "_");
-	boost::replace_all(result, ".", "_");
-	boost::replace_all(result, "\\", "_");
-	boost::replace_all(result, "/", "_");
-
-	return result;
-}
-
-/**
- * Escape metric label
+ * Slashes need to be replaced because they would interfere with Graphite's internal storage:
+ * https://answers.launchpad.net/graphite/+question/171766
+ * Note that this is not anywhere in the official documentation. The link also contains a recommendation
+ * to use underscore as the replacement character, so we do that here.
  *
- * Dots are allowed - users can create trees from perfdata labels
+ * Control characters are removed because they might be used to insert and replace metrics via the
+ * Host/Service template macros or as part of a check-result processed via the API.
+ * Technically this would mostly be caused by newlines ('\n'), but there is no reason to not remove
+ * all other control characters too as a precaution.
  *
  * @param str Metric label name
  * @return Escaped string
  */
-String GraphiteWriter::EscapeMetricLabel(const String& str)
+String GraphiteWriter::SanitizeMetric(String str)
 {
-	String result = str;
+	// allow to pass '.' in perfdata labels
+	boost::replace_if(str, [](char c) { return c == '\\' || c == '/' || c == ' ' || Sanitizer::IsAsciiControl(c); }, '_');
 
-	//allow to pass '.' in perfdata labels
-	boost::replace_all(result, " ", "_");
-	boost::replace_all(result, "\\", "_");
-	boost::replace_all(result, "/", "_");
-	boost::replace_all(result, "::", ".");
-
-	return result;
+	return str;
 }
 
 /**
@@ -457,20 +436,43 @@ String GraphiteWriter::EscapeMetricLabel(const String& str)
  * @param value Array or string with macro metric names
  * @return Escaped string. Arrays are joined with dots.
  */
-Value GraphiteWriter::EscapeMacroMetric(const Value& value)
+Value GraphiteWriter::SanitizeMacroOutput(const Value& value)
 {
+	/* In metric names periods are a path separator, so if individual names contain any periods,
+	 * they would become in multiple elements of the resulting path.
+	 */
+	constexpr auto stripPeriod = [](String str) {
+		boost::replace_all(str, ".", "_");
+		return str;
+	};
+
 	if (value.IsObjectType<Array>()) {
 		Array::Ptr arr = value;
 		ArrayData result;
 
 		ObjectLock olock(arr);
 		for (const Value& arg : arr) {
-			result.push_back(EscapeMetric(arg));
+			result.emplace_back(stripPeriod(arg));
 		}
 
 		return Utility::Join(new Array(std::move(result)), '.');
-	} else
-		return EscapeMetric(value);
+	}
+
+	return stripPeriod(value);
+}
+
+/**
+ * Normalize "::" scope delimiter to '.'.
+ *
+ * @param str The string to normalize
+ * @return The normalized string.
+ */
+String GraphiteWriter::NormalizeScope(String str)
+{
+	// This is only needed for the labels, not the prefix.
+	boost::replace_all(str, "::", ".");
+
+	return str;
 }
 
 /**
