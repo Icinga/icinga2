@@ -7,6 +7,40 @@ documentation before upgrading to a new release.
 
 Released closed milestones can be found on [GitHub](https://github.com/Icinga/icinga2/milestones?state=closed).
 
+## 2.15.8 (2026-12-07)
+
+This release contains a number of security fixes and a fix for the SELinux policy, which failed to load on systems
+without the `mysql`/`postgresql` policy modules installed.
+
+The fix for the default email notification scripts in v2.15.7 was incomplete: while it prevented injecting command line
+arguments, an attacker able to set the recipient's email address could still pass an address like `|cmd`, which
+GNU mailutils interprets as a command to deliver the message to. The scripts now only accept a single plain email
+address or local username consisting of letters, digits and the characters `-_.+@`. If you modified these scripts
+locally, please consult the [upgrading](https://icinga.com/docs/icinga2/latest/doc/16-upgrading-icinga-2/#upgrading-to-2-16-7)
+documentation to ensure the fix is applied.
+
+GraphiteWriter and OpenTsdbWriter didn't sanitize control characters in metric names, which allowed injecting or
+overwriting metrics via newlines in host/service names, name templates or performance data labels, e.g. from check
+results submitted via the API. Control characters are now replaced with `_`.
+
+Lastly, the `meta=used_by` parameter of `/v1/objects` disclosed the names of objects the API user isn't permitted to
+query. Such objects are now omitted from the response.
+
+### Security
+
+* Prevent a command injection via the recipient address in the default `mail-host-notification.sh` and
+  `mail-service-notification.sh` notification scripts
+  ([GHSA-54v5-79x5-5j8j](https://github.com/Icinga/icinga2/security/advisories/GHSA-54v5-79x5-5j8j))
+* Prevent metric injection in GraphiteWriter and OpenTsdbWriter via unsanitized control characters
+  ([GHSA-xwp6-h9vj-8wjr](https://github.com/Icinga/icinga2/security/advisories/GHSA-xwp6-h9vj-8wjr))
+* API: Don't disclose names of objects the API user isn't permitted to query via `/v1/objects` with `meta=used_by`
+  ([GHSA-9w4q-6jhp-jx83](https://github.com/Icinga/icinga2/security/advisories/GHSA-9w4q-6jhp-jx83))
+* Bump OpenSSL shipped for Windows to v3.5.10 (#11194)
+
+### Miscellaneous
+
+* SELinux: Don't require the `mysql`/`postgresql` policy modules to be installed for the icinga2 policy to load (#11028)
+
 ## 2.15.7 (2026-10-27)
 
 This release contains a number of different security fixes. In addition, some other small changes were backported to the
