@@ -126,6 +126,7 @@ The following characters are escaped in prefix labels:
   Character	| Escaped character
   --------------|--------------------------
   whitespace	| _
+  control characters	| _
   .		| _
   \		| _
   /		| _
@@ -142,6 +143,7 @@ parsed from plugin output:
   Character	| Escaped character
   --------------|--------------------------
   whitespace	| _
+  control characters	| _
   \		| _
   /		| _
   ::		| .
@@ -420,7 +422,7 @@ To make sure Icinga 2 writes a valid metric into OpenTSDB some characters are re
 with `_` in the target name:
 
 ```
-\ :  (and space)
+\ : = (control characters and space)
 ```
 
 The resulting name in OpenTSDB might look like:
