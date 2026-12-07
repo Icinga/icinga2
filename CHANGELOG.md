@@ -7,6 +7,51 @@ documentation before upgrading to a new release.
 
 Released closed milestones can be found on [GitHub](https://github.com/Icinga/icinga2/milestones?state=closed).
 
+## 2.16.7 (2026-12-07)
+
+This release contains a number of security fixes and a fix for the SELinux policy, which failed to load on systems
+without the `mysql`/`postgresql` policy modules installed. In addition, there were several updates and fixes for the
+check plugins bundled in the container image.
+
+The fix for the default email notification scripts in v2.16.6 was incomplete: while it prevented injecting command line
+arguments, an attacker able to set the recipient's email address could still pass an address like `|cmd`, which
+GNU mailutils interprets as a command to deliver the message to. The scripts now only accept a single plain email
+address or local username consisting of letters, digits and the characters `-_.+@`. If you modified these scripts
+locally, please consult the [upgrading](https://icinga.com/docs/icinga2/latest/doc/16-upgrading-icinga-2/#upgrading-to-2-16-7)
+documentation to ensure the fix is applied.
+
+GraphiteWriter and OpenTsdbWriter didn't sanitize control characters in metric names, which allowed injecting or
+overwriting metrics via newlines in host/service names, name templates or performance data labels, e.g. from check
+results submitted via the API. Control characters are now replaced with `_`.
+
+Lastly, the `meta=used_by` parameter of `/v1/objects` disclosed the names of objects the API user isn't permitted to
+query. Such objects are now omitted from the response.
+
+### Security
+
+* Prevent a command injection via the recipient address in the default `mail-host-notification.sh` and
+  `mail-service-notification.sh` notification scripts
+  ([GHSA-54v5-79x5-5j8j](https://github.com/Icinga/icinga2/security/advisories/GHSA-54v5-79x5-5j8j))
+* Prevent metric injection in GraphiteWriter and OpenTsdbWriter via unsanitized control characters
+  ([GHSA-xwp6-h9vj-8wjr](https://github.com/Icinga/icinga2/security/advisories/GHSA-xwp6-h9vj-8wjr))
+* API: Don't disclose names of objects the API user isn't permitted to query via `/v1/objects` with `meta=used_by`
+  ([GHSA-9w4q-6jhp-jx83](https://github.com/Icinga/icinga2/security/advisories/GHSA-9w4q-6jhp-jx83))
+* Bump OpenSSL shipped for Windows to v3.5.10 (#11195)
+
+### Container Image
+
+* Use check plugins from the separate [icinga2-plugins-container](https://github.com/Icinga/icinga2-plugins-container)
+  image, allowing them to be updated independently of Icinga 2 releases (#11196)
+* Installed missing dependencies `bind9-dnsutils` and `bind9-host` for `check_ssl_cert` (#11196)
+* Update `check_mssql_health` plugin from 1.15.10 to 2.9 (#11196)
+* Update `check_nwc_health` plugin from 1.4.9 to 12.17.2 (#11196)
+* Update `check_postgres` plugin from 2.25.0 to 2.26.0 (#11196)
+* Update `check_ssl_cert` plugin from 2.81.1 to 2.103.6 (#11196)
+
+### Miscellaneous
+
+* SELinux: Don't require the `mysql`/`postgresql` policy modules to be installed for the icinga2 policy to load (#11029)
+
 ## 2.16.6 (2026-10-27)
 
 This release contains a number of different security fixes, alongside small features and bug fixes.

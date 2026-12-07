@@ -49,8 +49,8 @@ private:
 		const std::map<String, String>& tags, double value, double ts);
 	void SendPerfdata(const Checkable::Ptr& checkable, const String& metric,
 		const std::map<String, String>& tags, const CheckResult::Ptr& cr, double ts);
-	static String EscapeTag(const String& str);
-	static String EscapeMetric(const String& str);
+	static String StripPeriod(String str);
+	static String SanitizeMetric(String str);
 
 	void ReconnectTimerHandler();
 
