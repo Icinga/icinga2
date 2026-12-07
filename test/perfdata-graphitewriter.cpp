@@ -30,6 +30,34 @@ BOOST_AUTO_TEST_CASE(connect)
 	PauseWriter();
 }
 
+BOOST_AUTO_TEST_CASE(sanitize_control_characters)
+{
+	// Use $host.output$ here, because then we can cheaply check both macro sanitization and perfdata
+	// label sanitization in one step and only with check results instead of creating new
+	// host objects for the test.
+	GetWriter()->SetHostNameTemplate("icinga2.$host.name$.host.$host.output$");
+
+	ResumeWriter();
+
+	ReceiveCheckResults(1, ServiceState::ServiceCritical, [](const CheckResult::Ptr& cr) {
+		cr->SetOutput("out\nicinga2.injected.metric 1234 0\r\x01");
+		cr->SetPerformanceData(new Array{new PerfdataValue{"lbl\nicinga2.x 1 0\tfoo::bar/baz\x7f", 42}});
+	});
+
+	Accept();
+	auto msg = GetDataUntil('\n');
+
+	// Periods inside the macro are replaced, everything else (control chars, spaces, slashes) is
+	// replaced on the whole prefix. In the label periods are kept and "::" is normalized to '.'.
+	std::string_view expected{
+		"icinga2.h1.host.out_icinga2_injected_metric_1234_0__"
+		".perfdata.lbl_icinga2.x_1_0_foo.bar_baz_.value 42 "
+	};
+	BOOST_REQUIRE_EQUAL(msg.substr(0, expected.length()), expected);
+	BOOST_REQUIRE_EQUAL(msg.find_first_of(" ", expected.length()), std::string::npos);
+	PauseWriter();
+}
+
 BOOST_AUTO_TEST_CASE(pause_with_pending_work)
 {
 	ResumeWriter();
