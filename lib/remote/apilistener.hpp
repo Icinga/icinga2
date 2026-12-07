@@ -141,6 +141,7 @@ public:
 
 	static Value HelloAPIHandler(const MessageOrigin::Ptr& origin, const Dictionary::Ptr& params);
 
+	static void ApplyRestoredRuntimeObjectDeletions();
 	static void UpdateObjectAuthority();
 
 	static bool IsHACluster();

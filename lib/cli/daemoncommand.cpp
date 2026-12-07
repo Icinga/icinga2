@@ -331,6 +331,10 @@ int RunWorker(const std::vector<std::string>& configs, bool closeConsoleLog = fa
 			<< "Cannot clean ignored downtimes/comments: " << ex.what();
 	}
 
+	/* Apply deletions processed by the previous worker while this one was reloading.
+	 */
+	ApiListener::ApplyRestoredRuntimeObjectDeletions();
+
 	ApiListener::UpdateObjectAuthority();
 
 	NotifyStatus("Startup finished.");
