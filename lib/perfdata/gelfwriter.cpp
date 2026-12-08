@@ -2,21 +2,22 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "perfdata/gelfwriter.hpp"
-#include "perfdata/gelfwriter-ti.cpp"
-#include "icinga/service.hpp"
-#include "icinga/notification.hpp"
-#include "icinga/checkcommand.hpp"
-#include "icinga/compatutility.hpp"
 #include "base/configtype.hpp"
-#include "base/objectlock.hpp"
-#include "base/logger.hpp"
-#include "base/utility.hpp"
-#include "base/perfdatavalue.hpp"
-#include "base/stream.hpp"
 #include "base/context.hpp"
 #include "base/exception.hpp"
 #include "base/json.hpp"
+#include "base/logger.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
 #include "base/statsfunction.hpp"
+#include "base/stream.hpp"
+#include "base/tlsutility.hpp"
+#include "base/utility.hpp"
+#include "icinga/checkcommand.hpp"
+#include "icinga/compatutility.hpp"
+#include "icinga/notification.hpp"
+#include "icinga/service.hpp"
+#include "perfdata/gelfwriter-ti.cpp"
 #include <boost/algorithm/string/replace.hpp>
 #include <utility>
 
@@ -39,6 +40,18 @@ void GelfWriter::OnConfigLoaded()
 		SetHAMode(HARunEverywhere);
 	} else {
 		SetHAMode(HARunOnce);
+	}
+
+	if (GetEnableTls()) {
+		try {
+			m_SslContext = MakeAsioSslContext(GetCertPath(), GetKeyPath(), GetCaPath());
+		} catch (const std::exception& ex) {
+			BOOST_THROW_EXCEPTION(ScriptError(
+				"Cannot make SSL context for cert path: '" + GetCertPath() + "' key path: '" + GetKeyPath() +
+					"' ca path: '" + GetCaPath() + "': " + DiagnosticInformation(ex, false),
+				GetDebugInfo()
+			));
+		}
 	}
 }
 
@@ -63,22 +76,6 @@ void GelfWriter::StatsFunc(const Dictionary::Ptr& status, const Array::Ptr& perf
 	}
 
 	status->Set("gelfwriter", new Dictionary(std::move(nodes)));
-}
-
-void GelfWriter::Start(bool runtimeCreated)
-{
-	ObjectImpl::Start(runtimeCreated);
-
-	/* Initialize connection */
-	if (GetEnableTls()) {
-		try {
-			m_SslContext = MakeAsioSslContext(GetCertPath(), GetKeyPath(), GetCaPath());
-		} catch (const std::exception& ex) {
-			Log(LogWarning, "GelfWriter")
-				<< "Unable to create SSL context.";
-			throw;
-		}
-	}
 }
 
 void GelfWriter::Resume()
