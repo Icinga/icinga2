@@ -16,19 +16,19 @@ abstract class InfluxdbCommonWriter : ConfigObject
 	[config, required] String port {
 		default {{{ return "8086"; }}}
 	};
-	[config] bool ssl_enable {
+	[config, no_user_modify] bool ssl_enable {
 		default {{{ return false; }}}
 	};
-	[config] bool ssl_insecure_noverify {
+	[config, no_user_modify] bool ssl_insecure_noverify {
 		default {{{ return false; }}}
 	};
-	[config] String ssl_ca_cert {
+	[config, no_user_modify] String ssl_ca_cert {
 		default {{{ return ""; }}}
 	};
-	[config] String ssl_cert {
+	[config, no_user_modify] String ssl_cert {
 		default {{{ return ""; }}}
 	};
-	[config] String ssl_key{
+	[config, no_user_modify] String ssl_key{
 		default {{{ return ""; }}}
 	};
 	[config, required] Dictionary::Ptr host_template {
