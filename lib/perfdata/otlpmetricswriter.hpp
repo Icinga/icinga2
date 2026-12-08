@@ -3,11 +3,12 @@
 
 #pragma once
 
-#include "perfdata/otlpmetricswriter-ti.hpp"
 #include "base/workqueue.hpp"
 #include "icinga/checkable.hpp"
-#include "otel/otel.hpp"
+#include "perfdata/otlpmetricswriter-ti.hpp"
+#include <boost/thread/once.hpp>
 #include <unordered_map>
+#include "otel/otel.hpp"
 
 namespace icinga
 {
@@ -33,6 +34,7 @@ protected:
 	void ValidateServiceResourceAttributes(const Lazy<Dictionary::Ptr>& lvalue, const ValidationUtils& utils) override;
 
 private:
+	void InitExporter();
 	void CheckResultHandler(const Checkable::Ptr& checkable, const CheckResult::Ptr& cr);
 	void Flush(bool fromTimer = false);
 	void AddBytesAndFlushIfNeeded(std::size_t newBytes = 0);
@@ -58,6 +60,7 @@ private:
 	WorkQueue m_WorkQueue{10'000'000, 1};
 	boost::signals2::connection m_CheckResultsSlot, m_ActiveChangedSlot;
 	OTel::Ptr m_Exporter;
+	boost::once_flag m_ExporterOnce = BOOST_ONCE_INIT;
 	Timer::Ptr m_FlushTimer;
 	std::atomic_bool m_TimerFlushInProgress{false}; // Whether a timer-initiated flush is in progress.
 };
