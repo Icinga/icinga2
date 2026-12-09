@@ -304,8 +304,29 @@ Value ApiListener::ConfigDeleteObjectAPIHandler(const MessageOrigin::Ptr& origin
 	listener->UpdateRuntimeObjectDeletionTs(objType, objName, objVersion);
 
 	if (!object) {
-		Log(LogNotice, "ApiListener")
-			<< "Could not delete non-existent object '" << objName << "' with type '" << params->Get("type") << "'.";
+		/* The object may potentially still have a file, if it was created during a reload and
+		 * deleted on the peer which was missed by the old worker process. In that case the file
+		 * was created but never read by this process.
+		 */
+		String path;
+
+		try {
+			path = ConfigObjectUtility::ComputeNewObjectConfigPath(ptype, objName);
+		} catch (const std::exception& ex) {
+			Log(LogWarning, "ApiListener")
+				<< "Cannot compute config path for non-existent object '" << objName << "': " << ex.what();
+		}
+
+		if (!path.IsEmpty() && Utility::PathExists(path)) {
+			Log(LogWarning, "ApiListener")
+				<< "Removing orphaned config file '" << path << "' of non-existent object '" << objName << "' of type '"
+				<< objType << "'.";
+			Utility::Remove(path);
+		} else {
+			Log(LogNotice, "ApiListener")
+				<< "Could not delete non-existent object '" << objName << "' with type '" << objType << "'.";
+		}
+
 		return Empty;
 	}
 
