@@ -293,6 +293,12 @@ int RunWorker(const std::vector<std::string>& configs, bool closeConsoleLog = fa
 			<< "The umbrella process let us continuing";
 #endif /* _WIN32 */
 
+		/* Set the start time before any object is activated: the checker starts
+		 * during ActivateItems(), long before Application::Run() would set it.
+		 * Until then it's 0, which disables the cold startup window for checks.
+		 */
+		Application::SetStartTime(Utility::GetTime());
+
 		NotifyStatus("Restoring the previous program state...");
 
 		/* restore the previous program state */
