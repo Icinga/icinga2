@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - modernize-cmake-run-bsd-actions
       - 'support/*'
   pull_request: {}
 
