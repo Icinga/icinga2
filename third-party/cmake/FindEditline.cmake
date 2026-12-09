@@ -45,6 +45,7 @@
 #  Editline_FOUND              System has Editline libs/headers
 #  Editline_LIBRARIES          The Editline libraries
 #  Editline_INCLUDE_DIR        The location of Editline headers
+#  Editline_TERMCAP_LIBRARY    The termcap library linked with libedit (optional, needed if static)
 #  Editline_VERSION            The full version of Editline
 #  Editline_VERSION_MAJOR      The version major of Editline
 #  Editline_VERSION_MINOR      The version minor of Editline
@@ -69,6 +70,10 @@ find_library(Editline_LIBRARIES
   NAMES edit
   HINTS ${Editline_ROOT_DIR}/lib)
 
+find_library(Editline_TERMCAP_LIBRARY
+  NAMES tinfo ncursesw ncurses termcap
+  HINTS ${Editline_ROOT_DIR}/lib)
+
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(
   Editline
@@ -80,16 +85,18 @@ if(Editline_FOUND)
   add_library(Editline::Editline UNKNOWN IMPORTED)
   set_target_properties(Editline::Editline PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${Editline_INCLUDE_DIR}"
-    INTERFACE_LINK_LIBRARIES "${Editline_LIBRARIES}")
-  set_property(TARGET Editline::Editline APPEND PROPERTY
-    IMPORTED_LOCATION "${Editline_LIBRARIES}"
-  )
+    IMPORTED_LOCATION "${Editline_LIBRARIES}")
+
+  if(Editline_TERMCAP_LIBRARY)
+    set_property(TARGET Editline::Editline PROPERTY INTERFACE_LINK_LIBRARIES "${Editline_TERMCAP_LIBRARY}")
+  endif()
 endif()
 
 mark_as_advanced(
   Editline_ROOT_DIR
   Editline_LIBRARIES
   Editline_INCLUDE_DIR
+  Editline_TERMCAP_LIBRARY
   Editline_VERSION
   Editline_VERSION_MAJOR
   Editline_VERSION_MINOR
