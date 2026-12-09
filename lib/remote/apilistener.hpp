@@ -4,31 +4,32 @@
 #ifndef APILISTENER_H
 #define APILISTENER_H
 
-#include "remote/apilistener-ti.hpp"
-#include "remote/jsonrpcconnection.hpp"
-#include "remote/httpserverconnection.hpp"
-#include "remote/endpoint.hpp"
-#include "remote/messageorigin.hpp"
 #include "base/atomic.hpp"
 #include "base/configobject.hpp"
 #include "base/process.hpp"
 #include "base/shared.hpp"
-#include "base/timer.hpp"
-#include "base/workqueue.hpp"
 #include "base/tcpsocket.hpp"
-#include "base/tlsstream.hpp"
 #include "base/threadpool.hpp"
+#include "base/timer.hpp"
+#include "base/tlsstream.hpp"
 #include "base/wait-group.hpp"
-#include <atomic>
+#include "base/workqueue.hpp"
+#include "remote/apilistener-ti.hpp"
+#include "remote/endpoint.hpp"
+#include "remote/httpserverconnection.hpp"
+#include "remote/jsonrpcconnection.hpp"
+#include "remote/messageorigin.hpp"
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/spawn.hpp>
 #include <boost/asio/ssl/context.hpp>
 #include <boost/thread/shared_mutex.hpp>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <shared_mutex>
 
 namespace icinga
 {
@@ -248,6 +249,7 @@ private:
 
 	/* filesync */
 	static std::mutex m_ConfigSyncStageLock;
+	static inline std::shared_mutex m_ConfigSyncProductionLock;
 
 	void SyncLocalZoneDirs() const;
 	void SyncLocalZoneDir(const Zone::Ptr& zone) const;
