@@ -54,7 +54,7 @@ jobs:
 
             # Base clang, libedit and OpenSSL are used from the base system.
             cmake -S . -B /tmp/build \
-              -GNinja \
+              --preset release-clang-ninja-unity \
               -DCMAKE_BUILD_TYPE=RelWithDebInfo \
               -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -g0" \
               -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -g0" \
@@ -109,7 +109,7 @@ jobs:
             # Base clang, libedit and LibreSSL are used from the base system.
             # /usr/bin/yacc is not Bison, so point CMake at the package.
             cmake -S . -B /tmp/build \
-              -GNinja \
+              --preset release-clang-ninja-unity \
               -DCMAKE_BUILD_TYPE=RelWithDebInfo \
               -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -g0" \
               -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -DNDEBUG -g0" \
