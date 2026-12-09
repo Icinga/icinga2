@@ -2,30 +2,30 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "remote/apilistener.hpp"
-#include "remote/apilistener-ti.cpp"
-#include "remote/jsonrpcconnection.hpp"
-#include "remote/endpoint.hpp"
-#include "remote/jsonrpc.hpp"
-#include "remote/apifunction.hpp"
-#include "remote/configpackageutility.hpp"
-#include "remote/configobjectutility.hpp"
-#include "remote/httputility.hpp"
+#include "base/application.hpp"
 #include "base/atomic-file.hpp"
+#include "base/configtype.hpp"
+#include "base/context.hpp"
 #include "base/convert.hpp"
 #include "base/defer.hpp"
-#include "base/io-engine.hpp"
-#include "base/netstring.hpp"
-#include "base/json.hpp"
-#include "base/configtype.hpp"
-#include "base/logger.hpp"
-#include "base/objectlock.hpp"
-#include "base/stdiostream.hpp"
-#include "base/perfdatavalue.hpp"
-#include "base/application.hpp"
-#include "base/context.hpp"
-#include "base/statsfunction.hpp"
 #include "base/exception.hpp"
+#include "base/io-engine.hpp"
+#include "base/json.hpp"
+#include "base/logger.hpp"
+#include "base/netstring.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
+#include "base/statsfunction.hpp"
+#include "base/stdiostream.hpp"
 #include "base/tcpsocket.hpp"
+#include "remote/apifunction.hpp"
+#include "remote/apilistener-ti.cpp"
+#include "remote/configobjectutility.hpp"
+#include "remote/configpackageutility.hpp"
+#include "remote/endpoint.hpp"
+#include "remote/httputility.hpp"
+#include "remote/jsonrpc.hpp"
+#include "remote/jsonrpcconnection.hpp"
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/spawn.hpp>
@@ -1280,7 +1280,12 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
  * @return true if the message has been relayed to all relevant endpoints,
  *         false if it hasn't and must be persisted in the replay log
  */
-bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrigin::Ptr& origin, const Dictionary::Ptr& message, const Endpoint::Ptr& currentZoneMaster)
+bool ApiListener::RelayMessageOne(
+	const Zone::Ptr& targetZone,
+	const MessageOrigin::Ptr& origin,
+	const Dictionary::Ptr& message,
+	const Endpoint::Ptr& currentZoneMaster
+)
 {
 	ASSERT(targetZone);
 
@@ -1438,8 +1443,9 @@ void ApiListener::SyncRelayMessage(const MessageOrigin::Ptr& origin,
 	bool need_log = !RelayMessageOne(target_zone, origin, message, master);
 
 	for (const Zone::Ptr& zone : target_zone->GetAllParentsRaw()) {
-		if (!RelayMessageOne(zone, origin, message, master))
+		if (!RelayMessageOne(zone, origin, message, master)) {
 			need_log = true;
+		}
 	}
 
 	if (log && need_log)

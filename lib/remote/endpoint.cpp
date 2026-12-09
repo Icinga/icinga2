@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "remote/endpoint.hpp"
-#include "remote/endpoint-ti.cpp"
+
+#include "base/configtype.hpp"
+#include "base/convert.hpp"
+#include "base/exception.hpp"
+#include "base/utility.hpp"
 #include "remote/apifunction.hpp"
 #include "remote/apilistener.hpp"
+#include "remote/endpoint-ti.cpp"
 #include "remote/jsonrpcconnection.hpp"
 #include "remote/zone.hpp"
-#include "base/configtype.hpp"
-#include "base/utility.hpp"
-#include "base/exception.hpp"
-#include "base/convert.hpp"
 
 using namespace icinga;
 

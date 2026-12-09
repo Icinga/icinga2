@@ -4,10 +4,10 @@
 #ifndef ENDPOINT_H
 #define ENDPOINT_H
 
-#include "remote/i2-remote.hpp"
-#include "remote/endpoint-ti.hpp"
 #include "base/atomic.hpp"
 #include "base/ringbuffer.hpp"
+#include "remote/endpoint-ti.hpp"
+#include "remote/i2-remote.hpp"
 #include <cstdint>
 #include <set>
 #include <unordered_map>
