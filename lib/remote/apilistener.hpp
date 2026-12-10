@@ -236,7 +236,8 @@ private:
 		const Zone::Ptr& zone,
 		const MessageOrigin::Ptr& origin,
 		const Dictionary::Ptr& message,
-		const Endpoint::Ptr& currentZoneMaster
+		const Endpoint::Ptr& currentZoneMaster,
+		bool alwaysLog
 	);
 	void SyncRelayMessage(const MessageOrigin::Ptr& origin, const ConfigObject::Ptr& secobj, const Dictionary::Ptr& message, bool log);
 	void PersistMessage(const Dictionary::Ptr& message, const ConfigObject::Ptr& secobj);

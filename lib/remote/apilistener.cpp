@@ -26,6 +26,7 @@
 #include "remote/httputility.hpp"
 #include "remote/jsonrpc.hpp"
 #include "remote/jsonrpcconnection.hpp"
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/spawn.hpp>
@@ -1288,6 +1289,8 @@ bool ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
  * @param origin Information about where this message is relayed from (if it was not generated locally)
  * @param message The message to relay
  * @param currentZoneMaster The current master node of the local zone
+ * @param alwaysLog Request the replay log even if the message was queued for every relevant endpoint,
+ *                  as long as the zone has any endpoint other than ourselves.
  * @return true if the message has been relayed to all relevant endpoints,
  *         false if it hasn't and must be persisted in the replay log
  */
@@ -1295,7 +1298,8 @@ bool ApiListener::RelayMessageOne(
 	const Zone::Ptr& targetZone,
 	const MessageOrigin::Ptr& origin,
 	const Dictionary::Ptr& message,
-	const Endpoint::Ptr& currentZoneMaster
+	const Endpoint::Ptr& currentZoneMaster,
+	bool alwaysLog
 )
 {
 	ASSERT(targetZone);
@@ -1414,7 +1418,11 @@ bool ApiListener::RelayMessageOne(
 			relayed = true;
 		}
 
-		if (log_needed && (!log_done || (sendFailed && (currentTargetZone == localZone || !relayed)))) {
+		/* config:: messages are always logged until confirmed with log::SetLogPosition.
+		 * Otherwise, if SyncSendMessage() failed to forward to the peer in the local zone for
+		 * failed to relay the message to the target zone the message will also be logged.
+		 */
+		if (log_needed && (alwaysLog || !log_done || (sendFailed && (currentTargetZone == localZone || !relayed)))) {
 			needsReplay = true;
 		}
 	}
@@ -1455,10 +1463,16 @@ void ApiListener::SyncRelayMessage(const MessageOrigin::Ptr& origin,
 
 	Endpoint::Ptr master = GetMaster();
 
-	bool need_log = !RelayMessageOne(target_zone, origin, message, master);
+	/* Always log config:: messages to avoid split-brain scenarios when a peer shuts down or
+	 * reloads while the message is being sent. The log entry will persist until they are
+	 * confirmed to have been processed by the peer via log::SetLogPosition.
+	 */
+	bool alwaysLog = log && boost::algorithm::starts_with(String(message->Get("method")), "config::");
+
+	bool need_log = !RelayMessageOne(target_zone, origin, message, master, alwaysLog);
 
 	for (const Zone::Ptr& zone : target_zone->GetAllParentsRaw()) {
-		if (!RelayMessageOne(zone, origin, message, master)) {
+		if (!RelayMessageOne(zone, origin, message, master, alwaysLog)) {
 			need_log = true;
 		}
 	}
