@@ -1240,7 +1240,13 @@ void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObj
 	}
 }
 
-void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message)
+/**
+ * Queue a message for sending to the given endpoint.
+ *
+ * @return true if the message was queued on the endpoint's connection object's strand.
+ *         Note that this does not mean it has been sent, much less received by the peer.
+ */
+bool ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message)
 {
 	ObjectLock olock(endpoint);
 
@@ -1249,6 +1255,7 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
 			<< "Sending message '" << message->Get("method") << "' to '" << endpoint->GetName() << "'";
 
 		double maxTs = 0;
+		bool queued = false;
 
 		for (const JsonRpcConnection::Ptr& client : endpoint->GetClients()) {
 			if (client->GetTimestamp() > maxTs)
@@ -1261,12 +1268,16 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
 
 			try {
 				client->SendMessage(message);
+				queued = true;
 			} catch (const std::runtime_error& ex) {
 				Log(LogNotice, "ApiListener")
 					<< "Error while sending message to endpoint '" << endpoint->GetName() << "': " << DiagnosticInformation(ex, false);
 			}
 		}
+
+		return queued;
 	}
+	return false;
 }
 
 /**
@@ -1322,6 +1333,7 @@ bool ApiListener::RelayMessageOne(
 
 	for (const Zone::Ptr& currentTargetZone : allTargetZones) {
 		bool relayed = false, log_needed = false, log_done = false;
+		bool sendFailed = false;
 
 		for (const Endpoint::Ptr& targetEndpoint : currentTargetZone->GetEndpoints()) {
 			/* Don't relay messages to ourselves. */
@@ -1386,8 +1398,6 @@ bool ApiListener::RelayMessageOne(
 				continue;
 			}
 
-			relayed = true;
-
 			if (currentTargetZone == parentZone) {
 				if (m_CurrentParentEndpoint.exchange(targetEndpoint.get()) != targetEndpoint.get()) {
 					Log(LogInformation, "ApiListener")
@@ -1396,10 +1406,15 @@ bool ApiListener::RelayMessageOne(
 				}
 			}
 
-			SyncSendMessage(targetEndpoint, message);
+			if (!SyncSendMessage(targetEndpoint, message)) {
+				sendFailed = true;
+				continue;
+			}
+
+			relayed = true;
 		}
 
-		if (log_needed && !log_done) {
+		if (log_needed && (!log_done || (sendFailed && (currentTargetZone == localZone || !relayed)))) {
 			needsReplay = true;
 		}
 	}
