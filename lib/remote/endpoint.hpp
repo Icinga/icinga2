@@ -4,11 +4,13 @@
 #ifndef ENDPOINT_H
 #define ENDPOINT_H
 
-#include "remote/i2-remote.hpp"
-#include "remote/endpoint-ti.hpp"
 #include "base/atomic.hpp"
 #include "base/ringbuffer.hpp"
+#include "remote/endpoint-ti.hpp"
+#include "remote/i2-remote.hpp"
 #include <cstdint>
+#include <limits>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 
@@ -64,6 +66,10 @@ public:
 
 	ssize_t GetMessageReceiveSizeLimit() const;
 
+	void SetLogPositionBarrier(double ts);
+	void RaiseLogPositionBarrier(double ts);
+	void SkipLocalLogPosition(double ts);
+
 protected:
 	void OnAllConfigLoaded() override;
 
@@ -72,6 +78,9 @@ private:
 	std::set<intrusive_ptr<JsonRpcConnection> > m_Clients;
 	intrusive_ptr<Zone> m_Zone;
 	std::unordered_map<intrusive_ptr<ApiFunction>, Atomic<uint_fast64_t>> m_MessageCounters;
+
+	std::mutex m_LogPositionMutex;
+	double m_LogPositionBarrier = std::numeric_limits<double>::infinity();
 
 	mutable RingBuffer m_MessagesSent{60};
 	mutable RingBuffer m_MessagesReceived{60};

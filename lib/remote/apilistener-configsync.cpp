@@ -652,3 +652,66 @@ bool ApiListener::UpdateRuntimeObjectDeletionTs(const String& typeName, const St
 	dict->Set(MakeDeletionTimestampKey(typeName, objName), ts);
 	return true;
 }
+
+/**
+ * Applies deletions that a previous process received after the current process has already loaded its config.
+ */
+void ApiListener::ApplyRestoredRuntimeObjectDeletions()
+{
+	ApiListener::Ptr listener = ApiListener::GetInstance();
+
+	if (!listener) {
+		return;
+	}
+
+	std::vector<std::pair<String, double>> deletions;
+
+	{
+		Dictionary::Ptr deleted = listener->GetDeletedRuntimeObjects();
+		ObjectLock olock(deleted);
+
+		for (const Dictionary::Pair& kv : deleted) {
+			deletions.emplace_back(kv.first, kv.second);
+		}
+	}
+
+	for (auto& [key, ts] : deletions) {
+		auto pos = key.FindFirstOf(':');
+
+		if (pos == String::NPos) {
+			Log(LogCritical, "ApiListener") << "Key of runtime deletion entry '" << key << "' does not match the format.";
+			continue;
+		}
+
+		String objTypeName = key.SubStr(0, pos);
+		Type::Ptr ptype = Type::GetByName(objTypeName);
+		auto* ctype = dynamic_cast<ConfigType*>(ptype.get());
+
+		if (!ctype) {
+			Log(LogCritical, "ApiListener") << "Config type '" << objTypeName << "' does not exist.";
+			continue;
+		}
+
+		String objName = key.SubStr(pos + 1);
+		ObjectNameLock objectNameLock(ptype, objName);
+		ConfigObject::Ptr object = ctype->GetObject(objName);
+
+		if (!object || object->GetPackage() != "_api" || object->GetVersion() > ts) {
+			// These objects aren't relevant here or have been updated in the meantime.
+			continue;
+		}
+
+		Log(LogWarning, "ApiListener")
+			<< "Deleting object '" << objName << "' of type '" << ptype->GetName()
+			<< "': it was deleted in the cluster during the last reload.";
+
+		Array::Ptr errors = new Array();
+
+		if (!ConfigObjectUtility::DeleteObject(object, true, errors, nullptr)) {
+			ObjectLock olock(errors);
+			for (auto& error : errors) {
+				Log(LogCritical, "ApiListener", error);
+			}
+		}
+	}
+}

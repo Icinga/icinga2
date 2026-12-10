@@ -109,7 +109,7 @@ public:
 
 	Endpoint::Ptr GetLocalEndpoint() const;
 
-	void SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message);
+	bool SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message);
 	void RelayMessage(const MessageOrigin::Ptr& origin, const ConfigObject::Ptr& secobj, const Dictionary::Ptr& message, bool log);
 
 	static void StatsFunc(const Dictionary::Ptr& status, const Array::Ptr& perfdata);
@@ -142,6 +142,7 @@ public:
 
 	static Value HelloAPIHandler(const MessageOrigin::Ptr& origin, const Dictionary::Ptr& params);
 
+	static void ApplyRestoredRuntimeObjectDeletions();
 	static void UpdateObjectAuthority();
 
 	static bool IsHACluster();
@@ -232,7 +233,13 @@ private:
 	Stream::Ptr m_LogFile;
 	size_t m_LogMessageCount{0};
 
-	bool RelayMessageOne(const Zone::Ptr& zone, const MessageOrigin::Ptr& origin, const Dictionary::Ptr& message, const Endpoint::Ptr& currentZoneMaster);
+	bool RelayMessageOne(
+		const Zone::Ptr& zone,
+		const MessageOrigin::Ptr& origin,
+		const Dictionary::Ptr& message,
+		const Endpoint::Ptr& currentZoneMaster,
+		bool alwaysLog
+	);
 	void SyncRelayMessage(const MessageOrigin::Ptr& origin, const ConfigObject::Ptr& secobj, const Dictionary::Ptr& message, bool log);
 	void PersistMessage(const Dictionary::Ptr& message, const ConfigObject::Ptr& secobj);
 

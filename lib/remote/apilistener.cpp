@@ -2,30 +2,31 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "remote/apilistener.hpp"
-#include "remote/apilistener-ti.cpp"
-#include "remote/jsonrpcconnection.hpp"
-#include "remote/endpoint.hpp"
-#include "remote/jsonrpc.hpp"
-#include "remote/apifunction.hpp"
-#include "remote/configpackageutility.hpp"
-#include "remote/configobjectutility.hpp"
-#include "remote/httputility.hpp"
+#include "base/application.hpp"
 #include "base/atomic-file.hpp"
+#include "base/configtype.hpp"
+#include "base/context.hpp"
 #include "base/convert.hpp"
 #include "base/defer.hpp"
-#include "base/io-engine.hpp"
-#include "base/netstring.hpp"
-#include "base/json.hpp"
-#include "base/configtype.hpp"
-#include "base/logger.hpp"
-#include "base/objectlock.hpp"
-#include "base/stdiostream.hpp"
-#include "base/perfdatavalue.hpp"
-#include "base/application.hpp"
-#include "base/context.hpp"
-#include "base/statsfunction.hpp"
 #include "base/exception.hpp"
+#include "base/io-engine.hpp"
+#include "base/json.hpp"
+#include "base/logger.hpp"
+#include "base/netstring.hpp"
+#include "base/objectlock.hpp"
+#include "base/perfdatavalue.hpp"
+#include "base/statsfunction.hpp"
+#include "base/stdiostream.hpp"
 #include "base/tcpsocket.hpp"
+#include "remote/apifunction.hpp"
+#include "remote/apilistener-ti.cpp"
+#include "remote/configobjectutility.hpp"
+#include "remote/configpackageutility.hpp"
+#include "remote/endpoint.hpp"
+#include "remote/httputility.hpp"
+#include "remote/jsonrpc.hpp"
+#include "remote/jsonrpcconnection.hpp"
+#include <boost/algorithm/string/predicate.hpp>
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/spawn.hpp>
@@ -1208,6 +1209,7 @@ void ApiListener::RelayMessage(const MessageOrigin::Ptr& origin,
 	m_RelayQueue.Enqueue([this, origin, secobj, message, log]() { SyncRelayMessage(origin, secobj, message, log); }, PriorityNormal, true);
 }
 
+/* must hold m_LogLock */
 void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObject::Ptr& secobj)
 {
 	double ts = message->Get("ts");
@@ -1226,7 +1228,6 @@ void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObj
 		pmessage->Set("secobj", secname);
 	}
 
-	std::unique_lock<std::mutex> lock(m_LogLock);
 	if (m_LogFile) {
 		NetString::WriteStringToStream(m_LogFile, JsonEncode(pmessage));
 		m_LogMessageCount++;
@@ -1240,7 +1241,13 @@ void ApiListener::PersistMessage(const Dictionary::Ptr& message, const ConfigObj
 	}
 }
 
-void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message)
+/**
+ * Queue a message for sending to the given endpoint.
+ *
+ * @return true if the message was queued on the endpoint's connection object's strand.
+ *         Note that this does not mean it has been sent, much less received by the peer.
+ */
+bool ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionary::Ptr& message)
 {
 	ObjectLock olock(endpoint);
 
@@ -1249,6 +1256,7 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
 			<< "Sending message '" << message->Get("method") << "' to '" << endpoint->GetName() << "'";
 
 		double maxTs = 0;
+		bool queued = false;
 
 		for (const JsonRpcConnection::Ptr& client : endpoint->GetClients()) {
 			if (client->GetTimestamp() > maxTs)
@@ -1261,12 +1269,16 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
 
 			try {
 				client->SendMessage(message);
+				queued = true;
 			} catch (const std::runtime_error& ex) {
 				Log(LogNotice, "ApiListener")
 					<< "Error while sending message to endpoint '" << endpoint->GetName() << "': " << DiagnosticInformation(ex, false);
 			}
 		}
+
+		return queued;
 	}
+	return false;
 }
 
 /**
@@ -1277,10 +1289,18 @@ void ApiListener::SyncSendMessage(const Endpoint::Ptr& endpoint, const Dictionar
  * @param origin Information about where this message is relayed from (if it was not generated locally)
  * @param message The message to relay
  * @param currentZoneMaster The current master node of the local zone
+ * @param alwaysLog Request the replay log even if the message was queued for every relevant endpoint,
+ *                  as long as the zone has any endpoint other than ourselves.
  * @return true if the message has been relayed to all relevant endpoints,
  *         false if it hasn't and must be persisted in the replay log
  */
-bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrigin::Ptr& origin, const Dictionary::Ptr& message, const Endpoint::Ptr& currentZoneMaster)
+bool ApiListener::RelayMessageOne(
+	const Zone::Ptr& targetZone,
+	const MessageOrigin::Ptr& origin,
+	const Dictionary::Ptr& message,
+	const Endpoint::Ptr& currentZoneMaster,
+	bool alwaysLog
+)
 {
 	ASSERT(targetZone);
 
@@ -1296,6 +1316,7 @@ bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrig
 	}
 
 	Endpoint::Ptr localEndpoint = GetLocalEndpoint();
+	double ts = message->Get("ts");
 
 	std::vector<Endpoint::Ptr> skippedEndpoints;
 
@@ -1317,6 +1338,7 @@ bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrig
 
 	for (const Zone::Ptr& currentTargetZone : allTargetZones) {
 		bool relayed = false, log_needed = false, log_done = false;
+		bool sendFailed = false;
 
 		for (const Endpoint::Ptr& targetEndpoint : currentTargetZone->GetEndpoints()) {
 			/* Don't relay messages to ourselves. */
@@ -1381,8 +1403,6 @@ bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrig
 				continue;
 			}
 
-			relayed = true;
-
 			if (currentTargetZone == parentZone) {
 				if (m_CurrentParentEndpoint.exchange(targetEndpoint.get()) != targetEndpoint.get()) {
 					Log(LogInformation, "ApiListener")
@@ -1391,19 +1411,27 @@ bool ApiListener::RelayMessageOne(const Zone::Ptr& targetZone, const MessageOrig
 				}
 			}
 
-			SyncSendMessage(targetEndpoint, message);
+			targetEndpoint->RaiseLogPositionBarrier(ts);
+
+			if (!SyncSendMessage(targetEndpoint, message)) {
+				sendFailed = true;
+				continue;
+			}
+
+			relayed = true;
 		}
 
-		if (log_needed && !log_done) {
+		/* config:: messages are always logged until confirmed with log::SetLogPosition.
+		 * Otherwise, if SyncSendMessage() failed to forward to the peer in the local zone for
+		 * failed to relay the message to the target zone the message will also be logged.
+		 */
+		if (log_needed && (alwaysLog || !log_done || (sendFailed && (currentTargetZone == localZone || !relayed)))) {
 			needsReplay = true;
 		}
 	}
 
-	if (!skippedEndpoints.empty()) {
-		double ts = message->Get("ts");
-
-		for (const Endpoint::Ptr& skippedEndpoint : skippedEndpoints)
-			skippedEndpoint->SetLocalLogPosition(ts);
+	for (const Endpoint::Ptr& skippedEndpoint : skippedEndpoints) {
+		skippedEndpoint->SkipLocalLogPosition(ts);
 	}
 
 	return !needsReplay;
@@ -1435,11 +1463,20 @@ void ApiListener::SyncRelayMessage(const MessageOrigin::Ptr& origin,
 
 	Endpoint::Ptr master = GetMaster();
 
-	bool need_log = !RelayMessageOne(target_zone, origin, message, master);
+	/* Always log config:: messages to avoid split-brain scenarios when a peer shuts down or
+	 * reloads while the message is being sent. The log entry will persist until they are
+	 * confirmed to have been processed by the peer via log::SetLogPosition.
+	 */
+	bool alwaysLog = log && boost::algorithm::starts_with(String(message->Get("method")), "config::");
+
+	std::unique_lock<std::mutex> lock(m_LogLock);
+
+	bool need_log = !RelayMessageOne(target_zone, origin, message, master, alwaysLog);
 
 	for (const Zone::Ptr& zone : target_zone->GetAllParentsRaw()) {
-		if (!RelayMessageOne(zone, origin, message, master))
+		if (!RelayMessageOne(zone, origin, message, master, alwaysLog)) {
 			need_log = true;
+		}
 	}
 
 	if (log && need_log)
@@ -1521,20 +1558,22 @@ void ApiListener::LogGlobHandler(std::vector<std::uint64_t>& files, const String
 void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 {
 	Endpoint::Ptr endpoint = client->GetEndpoint();
+
 	Defer resetEndpointSyncing ([&endpoint]() {
 		ObjectLock olock(endpoint);
 		endpoint->SetSyncing(false);
 	});
 
+	double peer_ts = endpoint->GetLocalLogPosition();
+
 	if (endpoint->GetLogDuration() == 0) {
+		endpoint->SetLogPositionBarrier(peer_ts);
 		return;
 	}
 
 	CONTEXT("Replaying log for Endpoint '" << endpoint->GetName() << "'");
 
 	int count = -1;
-	double peer_ts = endpoint->GetLocalLogPosition();
-	double logpos_ts = peer_ts;
 	bool last_sync = false;
 
 	Endpoint::Ptr target_endpoint = client->GetEndpoint();
@@ -1543,6 +1582,7 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 	Zone::Ptr target_zone = target_endpoint->GetZone();
 
 	if (!target_zone) {
+		endpoint->SetLogPositionBarrier(peer_ts);
 		return;
 	}
 
@@ -1634,20 +1674,6 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 				}
 
 				peer_ts = pmessage->Get("timestamp");
-
-				if (file.first > logpos_ts + 10) {
-					logpos_ts = file.first;
-
-					Dictionary::Ptr lmessage = new Dictionary({
-						{ "jsonrpc", "2.0" },
-						{ "method", "log::SetLogPosition" },
-						{ "params", new Dictionary({
-							{ "log_position", logpos_ts }
-						}) }
-					});
-
-					client->SendMessage(lmessage);
-				}
 			}
 
 			logStream->Close();
@@ -1663,6 +1689,13 @@ void ApiListener::ReplayLog(const JsonRpcConnection::Ptr& client)
 		}
 
 		if (last_sync) {
+			endpoint->SetLogPositionBarrier(peer_ts);
+
+			{
+				ObjectLock olock(endpoint);
+				endpoint->SetSyncing(false);
+			}
+
 			return;
 		}
 	}
