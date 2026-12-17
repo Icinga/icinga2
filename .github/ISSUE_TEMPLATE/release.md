@@ -30,8 +30,9 @@ assignees: ''
 Add the latest Boost and OpenSSL versions to
 https://packages.icinga.com/windows/dependencies/, e.g.:
 
-* https://master.dl.sourceforge.net/project/boost/boost-binaries/1.82.0/boost_1_82_0-msvc-14.2-64.exe
-* https://master.dl.sourceforge.net/project/boost/boost-binaries/1.82.0/boost_1_82_0-msvc-14.2-32.exe
+* https://archives.boost.io/release/1.93.0/source/boost_1_93_0.zip
+* https://master.dl.sourceforge.net/project/boost/boost-binaries/1.93.0/boost_1_93_0-bin-msvc-14.3-64.zip
+* https://master.dl.sourceforge.net/project/boost/boost-binaries/1.93.0/boost_1_93_0-bin-msvc-14.3-32.zip
 * https://slproweb.com/download/Win64OpenSSL-3_0_9.exe
 * https://slproweb.com/download/Win32OpenSSL-3_0_9.exe
 

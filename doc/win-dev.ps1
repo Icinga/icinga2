@@ -72,6 +72,20 @@ function Install-Exe {
 	Remove-Item -Recurse -Path $TempDir
 }
 
+function Install-Zip {
+	param (
+		[string]$Url,
+		[string]$Dir
+	)
+
+	$ZipFile = Join-Path ([System.IO.Path]::GetTempPath()) "$([System.Guid]::NewGuid().Guid).zip"
+
+	Download-File -Url $Url -OutFile $ZipFile
+	Expand-Archive -Path $ZipFile -DestinationPath $Dir
+
+	Remove-Item -Path $ZipFile
+}
+
 
 # GitHub Actions uses an image that comes with most dependencies preinstalled. Don't install them twice.
 if (-not $Env:GITHUB_ACTIONS) {
@@ -116,6 +130,30 @@ if ($Env:GITHUB_ACTIONS) {
 	Remove-Item -Path $ZipFile
 }
 
-Install-Exe -Url "https://packages.icinga.com/windows/dependencies/boost_$($BoostVersion -join '_')-msvc-${MsvcVersion}-${Env:BITS}.exe" -Dir "C:\local\boost_$($BoostVersion -join '_')-Win${Env:BITS}"
+$BoostName = "boost_$($BoostVersion -join '_')"
+$BoostDir = "C:\local\${BoostName}-Win${Env:BITS}"
+$ZipFile = Join-Path ([System.IO.Path]::GetTempPath()) "$([System.Guid]::NewGuid().Guid).zip"
+$TempDir = Join-Path (Split-Path $BoostDir) ([System.Guid]::NewGuid().Guid)
+
+Download-File -Url "https://packages.icinga.com/windows/dependencies/${BoostName}.zip" -OutFile $ZipFile
+
+New-Item -ItemType Directory -Path $TempDir
+New-Item -ItemType Directory -Force -Path $BoostDir
+
+tar.exe -xf $ZipFile -C $TempDir "${BoostName}/boost"
+
+# Two Wave test fixtures in the source zip have UTF-8 names tar.exe can't decode,
+# making it exit non-zero even though the headers we want extract fine.
+if (-not (Test-Path (Join-Path $TempDir "${BoostName}\boost\version.hpp"))) {
+	throw 'tar.exe failed to extract Boost headers'
+}
+
+$global:LASTEXITCODE = 0
+
+Move-Item -Path (Join-Path $TempDir "${BoostName}\boost") -Destination $BoostDir
+Remove-Item -Recurse -Path $TempDir
+Remove-Item -Path $ZipFile
+
+Install-Zip -Url "https://packages.icinga.com/windows/dependencies/${BoostName}-bin-msvc-${MsvcVersion}-${Env:BITS}.zip" -Dir $BoostDir
 
 Install-Exe -Url "https://packages.icinga.com/windows/dependencies/Win${Env:BITS}OpenSSL-${OpensslVersion}.exe" -Dir "C:\local\OpenSSL_${OpensslVersion}-Win${Env:BITS}"
