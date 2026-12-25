@@ -1819,7 +1819,9 @@ and don't care for the details,
     2. `Enable-WindowsOptionalFeature -FeatureName NetFx3 -Online`
        (reboot when asked!)
     3. `powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-Expression (New-Object Net.WebClient).DownloadString('https://raw.githubusercontent.com/Icinga/icinga2/master/doc/win-dev.ps1')"`
-       (will take some time)
+       If the script installs Chocolatey, it stops and asks you to restart Windows.
+       After restarting, open PowerShell as an administrator and repeat step 3
+       to install the remaining dependencies. This can take some time.
 
 This installs everything needed for cloning and building Icinga 2
 on the command line (Powershell) as follows:
