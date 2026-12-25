@@ -85,7 +85,9 @@ if (-not $Env:GITHUB_ACTIONS) {
 		$ChocoPath = ";$(Join-Path $Env:AllUsersProfile chocolatey\bin)"
 
 		Set-ItemProperty -Path $RegEnv -Name Path -Value ((Get-ItemProperty -Path $RegEnv -Name Path).Path + $ChocoPath)
-		$Env:Path += $ChocoPath
+
+		# Chocolatey may need a restart to use the newly installed .NET Framework.
+		throw 'Chocolatey was installed. Restart Windows, then run win-dev.ps1 again in an elevated PowerShell window.'
 	}
 
 	choco install -y `
