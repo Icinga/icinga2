@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "base/perfdatavalue.hpp"
-#include "base/perfdatavalue-ti.cpp"
 #include "base/convert.hpp"
 #include "base/exception.hpp"
-#include "base/logger.hpp"
 #include "base/function.hpp"
+#include "base/logger.hpp"
+#include "base/perfdatavalue-ti.cpp"
 #include <boost/algorithm/string.hpp>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -301,8 +302,17 @@ PerfdataValue::Ptr PerfdataValue::Parse(const String& perfdata)
 		}
 	}
 
-	warn = ParseWarnCritMinMaxToken(tokens, 1, "warning");
-	crit = ParseWarnCritMinMaxToken(tokens, 2, "critical");
+	Value warnRange = ParseRangeToken(tokens, 1, base);
+	Value critRange = ParseRangeToken(tokens, 2, base);
+
+	if (warnRange.IsEmpty()) {
+		warn = ParseWarnCritMinMaxToken(tokens, 1, "warning");
+	}
+
+	if (critRange.IsEmpty()) {
+		crit = ParseWarnCritMinMaxToken(tokens, 2, "critical");
+	}
+
 	min = ParseWarnCritMinMaxToken(tokens, 3, "minimum");
 	max = ParseWarnCritMinMaxToken(tokens, 4, "maximum");
 
@@ -320,7 +330,11 @@ PerfdataValue::Ptr PerfdataValue::Parse(const String& perfdata)
 	if (!max.IsEmpty())
 		max = max * base;
 
-	return new PerfdataValue(label, value, counter, unit, warn, crit, min, max);
+	PerfdataValue::Ptr pdv = new PerfdataValue(label, value, counter, unit, warn, crit, min, max);
+	pdv->SetWarnRange(warnRange, true);
+	pdv->SetCritRange(critRange, true);
+
+	return pdv;
 }
 
 static const std::unordered_map<std::string, const char*> l_FormatUoMs ({
@@ -373,11 +387,17 @@ String PerfdataValue::Format() const
 	if (!GetWarn().IsEmpty()) {
 		result << interm << Convert::ToString(GetWarn());
 		interm.clear();
+	} else if (!GetWarnRange().IsEmpty()) {
+		result << interm << GetWarnRange();
+		interm.clear();
 	}
 
 	interm += ";";
 	if (!GetCrit().IsEmpty()) {
 		result << interm << Convert::ToString(GetCrit());
+		interm.clear();
+	} else if (!GetCritRange().IsEmpty()) {
+		result << interm << GetCritRange();
 		interm.clear();
 	}
 
@@ -405,4 +425,89 @@ Value PerfdataValue::ParseWarnCritMinMaxToken(const std::vector<String>& tokens,
 				<< "Ignoring unsupported perfdata " << description << " range, value: '" << tokens[index] << "'.";
 		return Empty;
 	}
+}
+
+/**
+ * Parses a threshold range ("[@][start:][end]") and converts its limits to the base unit.
+ *
+ * Single numbers are left to ParseWarnCritMinMaxToken().
+ *
+ * @param tokens The fields of the performance data value
+ * @param index Index of the threshold within the tokens
+ * @param base Factor to convert the limits to the base unit
+ *
+ * @return The converted range or Empty if the token isn't a valid range
+ */
+Value PerfdataValue::ParseRangeToken(const std::vector<String>& tokens, std::vector<String>::size_type index, double base)
+{
+	if (tokens.size() <= index) {
+		return Empty;
+	}
+
+	String token = tokens[index];
+	String result;
+
+	if (token.GetLength() > 0 && token[0] == '@') {
+		result = "@";
+		token = token.SubStr(1);
+	}
+
+	size_t colon = token.FindFirstOf(':');
+
+	if (colon == String::NPos && result.IsEmpty()) {
+		return Empty;
+	}
+
+	auto parseLimit([base](const String& limit) {
+		if (limit.FindFirstNotOf("+-0123456789.eE") != String::NPos) {
+			BOOST_THROW_EXCEPTION(std::invalid_argument("Invalid range limit: " + limit));
+		}
+
+		double number = Convert::ToDouble(limit) * base;
+
+		if (!std::isfinite(number)) {
+			BOOST_THROW_EXCEPTION(std::invalid_argument("Invalid range limit: " + limit));
+		}
+
+		return number;
+	});
+
+	try {
+		// Without start, the range begins at 0. "~" means no lower limit.
+		double start = 0;
+		double end = std::numeric_limits<double>::infinity();
+		String endStr = token;
+
+		if (colon != String::NPos) {
+			String startStr = token.SubStr(0, colon);
+			endStr = token.SubStr(colon + 1);
+
+			if (startStr == "~") {
+				start = -std::numeric_limits<double>::infinity();
+				result += "~";
+			} else if (!startStr.IsEmpty()) {
+				start = parseLimit(startStr);
+				result += Convert::ToString(start);
+			} else if (endStr.IsEmpty()) {
+				return Empty;
+			}
+
+			result += ":";
+		}
+
+		if (!endStr.IsEmpty()) {
+			end = parseLimit(endStr);
+			result += Convert::ToString(end);
+		} else if (colon == String::NPos) {
+			return Empty;
+		}
+
+		if (start > end) {
+			return Empty;
+		}
+	} catch (const std::exception&) {
+		return Empty;
+	}
+
+	return result;
 }

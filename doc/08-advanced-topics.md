@@ -1206,3 +1206,5 @@ Icinga 2 parses performance data strings returned by check plugins and makes the
   warn                      | Value                 | Warning threshold value.
   min                       | Value                 | Minimum value returned by the check.
   max                       | Value                 | Maximum value returned by the check.
+  crit\_range               | Value                 | Critical threshold range, e.g. `10:20`. `crit` is empty if set.
+  warn\_range               | Value                 | Warning threshold range, e.g. `10:20`. `warn` is empty if set.

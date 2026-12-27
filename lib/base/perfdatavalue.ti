@@ -16,6 +16,8 @@ class PerfdataValue
 	[state] Value warn;
 	[state] Value min;
 	[state] Value max;
+	[state] Value crit_range;
+	[state] Value warn_range;
 };
 
 }
