@@ -698,6 +698,9 @@ for any type (processes, users, etc.).
 Next to the performance data value, warn, crit, min, max can optionally be provided. They must be separated
 with the semi-colon `;` character. They share the same UOM with the performance data value.
 
+The warn and crit thresholds can also be [ranges](https://www.monitoring-plugins.org/doc/guidelines.html#THRESHOLDFORMAT),
+e.g. `10:` alerts if the value is below 10. Metric writers skip ranges, as they only support single numbers.
+
 ```
 $ check_ping -4 -H icinga.com -c '200,15%' -w '100,5%'
 

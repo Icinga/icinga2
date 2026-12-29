@@ -321,7 +321,7 @@ BOOST_AUTO_TEST_CASE(warncritminmax)
 	BOOST_CHECK_EQUAL(pv->Format(), "test=123456B;1000;2000;3000;4000");
 }
 
-BOOST_AUTO_TEST_CASE(ignore_warn_crit_ranges)
+BOOST_AUTO_TEST_CASE(warn_crit_ranges)
 {
 	PerfdataValue::Ptr pv = PerfdataValue::Parse("test=123456;1000:2000;0:3000;3000;4000");
 	BOOST_CHECK(pv);
@@ -330,8 +330,42 @@ BOOST_AUTO_TEST_CASE(ignore_warn_crit_ranges)
 	BOOST_CHECK_EQUAL(pv->GetCrit(), Empty);
 	BOOST_CHECK_EQUAL(pv->GetMin(), 3000);
 	BOOST_CHECK_EQUAL(pv->GetMax(), 4000);
+	BOOST_CHECK_EQUAL(pv->GetWarnRange(), "1000:2000");
+	BOOST_CHECK_EQUAL(pv->GetCritRange(), "0:3000");
 
-	BOOST_CHECK_EQUAL(pv->Format(), "test=123456;;;3000;4000");
+	BOOST_CHECK_EQUAL(pv->Format(), "test=123456;1000:2000;0:3000;3000;4000");
+
+	// Single number and range
+	pv = PerfdataValue::Parse("test=5;10;2:");
+	BOOST_CHECK_EQUAL(pv->GetWarn(), 10);
+	BOOST_CHECK_EQUAL(pv->GetWarnRange(), Empty);
+	BOOST_CHECK_EQUAL(pv->GetCrit(), Empty);
+	BOOST_CHECK_EQUAL(pv->GetCritRange(), "2:");
+	BOOST_CHECK_EQUAL(pv->Format(), "test=5;10;2:");
+
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=63%;50.0:;30.0:;0;")->Format(), "test=63%;50:;30:;0");
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=1;~:10;:20")->Format(), "test=1;~:10;:20");
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=1;@10;@10:20")->Format(), "test=1;@10;@10:20");
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=1;-20:-10;@~:0")->Format(), "test=1;-20:-10;@~:0");
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=1;;1e1:2E+1")->Format(), "test=1;;10:20");
+
+	// Unit conversion
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=5KB;1:2;@~:3")->Format(), "test=5000B;1000:2000;@~:3000");
+	BOOST_CHECK_EQUAL(PerfdataValue::Parse("test=2m;3:;@4:5;1;5")->Format(), "test=120s;180:;@240:300;60;300");
+}
+
+BOOST_AUTO_TEST_CASE(ignore_invalid_warn_crit_ranges)
+{
+	for (auto range :
+		 {":", "@", "@:", "~", "@~", "~:~", "1:~", "20:10", "1:2:3", "@@1:2", "a:b", "1-2:3", "1e999:", "U"}) {
+		PerfdataValue::Ptr pv = PerfdataValue::Parse(String("test=1;") + range + ";" + range + ";3;4");
+		BOOST_TEST_INFO("range: " << range);
+		BOOST_CHECK_EQUAL(pv->GetWarn(), Empty);
+		BOOST_TEST_INFO("range: " << range);
+		BOOST_CHECK_EQUAL(pv->GetCrit(), Empty);
+		BOOST_TEST_INFO("range: " << range);
+		BOOST_CHECK_EQUAL(pv->Format(), "test=1;;;3;4");
+	}
 }
 
 BOOST_AUTO_TEST_CASE(empty_warn_crit_min_max)
